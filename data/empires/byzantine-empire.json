@@ -1,0 +1,16 @@
+{
+  "name": "Byzantine Empire",
+  "valid": [
+    [
+      330,
+      1204
+    ],
+    [
+      1261,
+      1453
+    ]
+  ],
+  "sources": [
+    "TODO: carried over from the first prototype, needs a citation"
+  ]
+}

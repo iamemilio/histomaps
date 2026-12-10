@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+@plugin "daisyui" {
+  themes: nord --default, dim --prefersdark;
+}
+
+/* Map colours. Leaflet draws SVG, so these can be used directly in layer styles. */
+:root {
+  --sea: #d6e6ef;
+  --land: #ece7da;
+  --border: #7d7667;
+  --graticule: #0000000f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sea: #17222b;
+    --land: #3a3b36;
+    --border: #14161a;
+    --graticule: #ffffff10;
+  }
+}
+
+.leaflet-container {
+  background: var(--sea);
+  font: inherit;
+}
+
+/* New snapshots fade in, and selecting a realm eases rather than snaps. */
+.realm {
+  animation: realm-in 0.3s ease-out;
+  transition: fill-opacity 0.2s, stroke-width 0.2s;
+}
+
+@keyframes realm-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .realm {
+    animation: none;
+    transition: none;
+  }
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background: var(--color-base-100);
+  border-color: var(--color-base-300);
+  color: var(--color-base-content);
+}
+
+.map-label span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-weight: 600;
+  color: #1c1a17;
+  text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff;
+}
