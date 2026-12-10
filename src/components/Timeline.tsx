@@ -1,77 +1,102 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { formatYear, years } from '../lib/data';
-
-const first = years[0];
-const last = years[years.length - 1];
-const ticks = [first, 500, 1000, last].filter((year, i, all) => year >= first && year <= last && all.indexOf(year) === i);
 
 interface Props {
   year: number;
-  snapshotYear: number;
   onChange: (update: (year: number) => number) => void;
 }
 
-export default function Timeline({ year, snapshotYear, onChange }: Props) {
+const after = (year: number) => years[(years.indexOf(year) + 1) % years.length];
+
+/** daisyUI's timeline, made into a control: one stop per map, click or drag to scrub. */
+export default function Timeline({ year, onChange }: Props) {
   const [playing, setPlaying] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     if (!playing) return;
-    const timer = setInterval(() => onChange((y) => (y >= last ? first : Math.min(y + 10, last))), 140);
+    const timer = setInterval(() => onChange(after), 700);
     return () => clearInterval(timer);
   }, [playing, onChange]);
 
-  const gap = Math.abs(year - snapshotYear);
-  const previous = years.findLast((y) => y < year);
-  const next = years.find((y) => y > year);
-  const jump = (to: number) => {
+  // keep the current stop in view when the timeline is wider than the screen
+  useEffect(() => {
+    const scroller = list.current;
+    const stop = scroller?.children[years.indexOf(year)] as HTMLElement | undefined;
+    if (!scroller || !stop) return;
+    scroller.scrollTo({ left: stop.offsetLeft + stop.offsetWidth / 2 - scroller.clientWidth / 2, behavior: 'smooth' });
+  }, [year]);
+
+  const choose = (to: number) => {
     setPlaying(false);
     onChange(() => to);
   };
 
+  // Mouse and pen scrub by dragging; touch keeps its usual swipe and tap.
+  const scrub = (event: PointerEvent<HTMLUListElement>) => {
+    if (event.pointerType === 'touch' || !(event.buttons & 1)) return;
+    const stops = [...event.currentTarget.children];
+    const index = stops.findIndex((stop) => event.clientX < stop.getBoundingClientRect().right);
+    choose(years[index < 0 ? years.length - 1 : index]);
+  };
+
+  const step = (event: KeyboardEvent) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const index = Math.min(years.length - 1, Math.max(0, years.indexOf(year) + move));
+    choose(years[index]);
+    (list.current?.children[index].querySelector('button') as HTMLButtonElement).focus({ preventScroll: true });
+  };
+
   return (
-    <section aria-label="Timeline">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div>
-          <div className="text-3xl font-bold tabular-nums" data-testid="year">{formatYear(year)}</div>
-          <div className="text-base-content/70 text-xs">
-            borders c. {formatYear(snapshotYear)}
-            {gap > 25 && <span className="badge badge-warning badge-sm ml-2">⚠ nearest snapshot is {gap} years away</span>}
-          </div>
-        </div>
-        <div className="join">
-          <button className="btn btn-sm join-item" disabled={previous === undefined} onClick={() => jump(previous!)}>
-            ‹ Earlier map
-          </button>
-          <button className="btn btn-sm btn-primary join-item w-20" onClick={() => setPlaying(!playing)}>
-            {playing ? 'Pause' : 'Play'}
-          </button>
-          <button className="btn btn-sm join-item" disabled={next === undefined} onClick={() => jump(next!)}>
-            Later map ›
-          </button>
-        </div>
-      </div>
-      <input
-        type="range"
-        className="range range-primary range-sm mt-3 w-full"
-        aria-label="Year"
-        aria-valuetext={formatYear(year)}
-        min={first}
-        max={last}
-        step={10}
-        value={year}
-        onChange={(event) => jump(Number(event.target.value))}
-      />
-      <div className="text-base-content/60 relative mx-2 h-4 text-xs" aria-hidden>
-        {ticks.map((tick) => (
-          <span
-            key={tick}
-            className="absolute -translate-x-1/2 whitespace-nowrap first:translate-x-0 last:-translate-x-full"
-            style={{ left: `${((tick - first) / (last - first)) * 100}%` }}
-          >
-            {formatYear(tick)}
-          </span>
-        ))}
-      </div>
+    <section aria-label="Timeline" className="flex items-center gap-3">
+      <button
+        className="btn btn-circle btn-primary shrink-0"
+        aria-label={playing ? 'Pause' : 'Play'}
+        onClick={() => setPlaying(!playing)}
+      >
+        <span className={`swap swap-rotate ${playing ? 'swap-active' : ''}`} aria-hidden>
+          <svg className="swap-on size-5 fill-current" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+          <svg className="swap-off size-5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+        </span>
+      </button>
+
+      <ul
+        ref={list}
+        className="timeline timeline-horizontal relative min-w-0 flex-1 px-5 cursor-pointer overflow-x-auto select-none [scrollbar-width:none]"
+        onPointerDown={scrub}
+        onPointerMove={scrub}
+        onKeyDown={step}
+      >
+        {years.map((stop, i) => {
+          const current = stop === year;
+          const line = (reached: boolean) => <hr className={reached ? 'bg-primary' : ''} />;
+          return (
+            <li key={stop} className="min-w-9 flex-1">
+              {i > 0 && line(stop <= year)}
+              {/* labels alternate above and below, and take no width of their own */}
+              <div className={`${i % 2 ? 'timeline-end' : 'timeline-start'} flex w-0 justify-center justify-self-center text-xs`}>
+                <span className={`whitespace-nowrap ${current ? 'text-base-content font-bold' : 'text-base-content/60'}`}>
+                  {formatYear(stop).replace(' CE', '')}
+                </span>
+              </div>
+              <div className="timeline-middle">
+                <button
+                  className={`block cursor-pointer rounded-full transition-all ${
+                    current ? 'bg-primary ring-primary/30 size-4 ring-4' : stop < year ? 'bg-primary size-2.5' : 'bg-base-300 size-2.5'
+                  }`}
+                  aria-label={formatYear(stop)}
+                  aria-current={current ? 'step' : undefined}
+                  tabIndex={current ? 0 : -1}
+                  onClick={() => choose(stop)}
+                />
+              </div>
+              {i < years.length - 1 && line(stop < year)}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

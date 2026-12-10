@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import { useEffect, useState } from 'react';
+import realmIndex from 'virtual:realm-index';
 
 export interface RealmProperties {
   name: string;
@@ -49,8 +50,33 @@ export const empires = new Map(
 
 export const years = [...borderFiles.keys()];
 
-/** The latest snapshot at or before the given year. */
-export const snapshotFor = (year: number) => years.findLast((y) => y <= year) ?? years[0];
+export const realmYears = new Map(Object.entries(realmIndex));
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+export const matches = (name: string, query: string) => !!name && plain(name).includes(plain(query.trim()));
+
+/** Names that start with the query first, then the ones on the most maps. */
+export function searchRealms(query: string, limit = 8) {
+  const start = plain(query.trim());
+  const rank = (name: string) => (plain(name).startsWith(start) ? 0 : 1);
+  return [...realmYears.keys()]
+    .filter((name) => matches(name, query))
+    .sort((a, b) => rank(a) - rank(b) || realmYears.get(b)!.length - realmYears.get(a)!.length || a.localeCompare(b))
+    .slice(0, limit);
+}
+
+/** The data does not say what kind of thing a shape is, so this goes by its name. */
+export const isPeople = (name: string) => /hunter|gatherer|farmer|forager|pastoral|nomad|peoples?\b|tribes?\b|culture/i.test(name);
+
+/** The largest realms on a map. */
+export function largestRealms(borders: RealmCollection, limit = 8) {
+  const totals = new Map<string, number>();
+  for (const { properties: { name, area = 0 } } of borders.features) {
+    if (name) totals.set(name, (totals.get(name) ?? 0) + area);
+  }
+  return [...totals].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name]) => name);
+}
 
 export const formatYear = (year: number) => (year < 0 ? `${-year} BCE` : `${year || 1} CE`);
 

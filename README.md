@@ -24,7 +24,7 @@ Then open the address it prints. (Opening `index.html` by double-clicking will n
     data/overlays/<year>.geojson  optional extra detail for a snapshot
     data/empires/<name>.json      facts about one empire
     src/lib/data.ts               loads the data
-    src/components/               map, timeline, info panel
+    src/components/               map, timeline, search, filters
     .github/workflows/            checks and publishing
 
 ## Publish

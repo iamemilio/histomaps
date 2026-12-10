@@ -5,23 +5,23 @@
 
 /* Map colours. Leaflet draws SVG, so these can be used directly in layer styles. */
 :root {
-  --sea: #d6e6ef;
-  --land: #ece7da;
-  --border: #7d7667;
-  --graticule: #0000000f;
+  --map-sea: #d6e6ef;
+  --map-land: #ece7da;
+  --map-border: #7d7667;
+  --map-graticule: #0000000f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --sea: #17222b;
-    --land: #3a3b36;
-    --border: #14161a;
-    --graticule: #ffffff10;
+    --map-sea: #17222b;
+    --map-land: #3a3b36;
+    --map-border: #14161a;
+    --map-graticule: #ffffff10;
   }
 }
 
 .leaflet-container {
-  background: var(--sea);
+  background: var(--map-sea);
   font: inherit;
 }
 
@@ -51,10 +51,22 @@
   color: var(--color-base-content);
 }
 
+.leaflet-tooltip {
+  background: var(--color-base-100);
+  border-color: var(--color-base-300);
+  color: var(--color-base-content);
+}
+
+.leaflet-tooltip::before {
+  display: none;
+}
+
 .map-label span {
   position: absolute;
   transform: translate(-50%, -50%);
-  white-space: nowrap;
+  white-space: pre;
+  text-align: center;
+  line-height: 1.15;
   font-weight: 600;
   color: #1c1a17;
   text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff;

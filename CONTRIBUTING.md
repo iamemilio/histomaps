@@ -23,11 +23,11 @@ Create `data/empires/<name-in-lowercase>.json`:
 ## Edit borders
 
 Edit `data/borders/<year>.geojson` in a GeoJSON editor such as [geojson.io](https://geojson.io) or QGIS.
-To add a new year, add a new file; it appears on the timeline by itself. Coordinates are
-longitude then latitude. The timeline moves in steps of 10 years.
+To add a new year, add a new file; it becomes a new stop on the timeline and its names become
+searchable. Coordinates are longitude then latitude.
 
-Optional feature properties: `label` (where the name is written), `area` (bigger names win
-when labels overlap) and `partOf`. A feature without a `label` has no name on the map.
+Optional feature properties: `area` (bigger realms get their name first) and `partOf`.
+Names are placed on the shape automatically.
 
 ## Before opening a pull request
 
