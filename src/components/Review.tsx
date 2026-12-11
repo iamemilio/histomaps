@@ -99,8 +99,8 @@ export function useReview(target: Target | undefined, snapshot: Snapshot | undef
         const issue = await readIssue(target.number);
         if (!current) return;
         setStatus(issue.status);
-        // once published it is part of the map, so there is no before and after left to show
-        if (issue.status === 'published') return;
+        // once approved it may already be part of the map, with no before and after left to show
+        if (issue.status === 'approved') return;
         const read = await decode(changeInIssue(issue.body));
         if (!years.includes(read.year)) throw new Error('This suggestion is for a map that does not exist.');
         if (!current) return;
@@ -130,7 +130,7 @@ export function useReview(target: Target | undefined, snapshot: Snapshot | undef
       source: change && { source: change.source, credit: change.credit },
       problem: problem ?? applied.problem,
       status,
-      loading: !pull && !applied.item && !problem && !applied.problem && status !== 'published',
+      loading: !pull && !applied.item && !problem && !applied.problem && status !== 'approved',
     }),
     [pull, applied, change, problem, status],
   );
@@ -193,8 +193,8 @@ export default function ReviewPanel({ target, review: { items, loading, problem,
             Close
           </a>
         </div>
-        {status === 'published' && <p role="status" className="alert alert-success py-2">This suggestion was published. It can take a few minutes to show on the map.</p>}
-        {status === 'closed' && <p role="status" className="alert py-2">This suggestion was closed without being published.</p>}
+        {status === 'approved' && <p role="status" className="alert alert-success py-2">This suggestion was approved. Approved changes reach the map each Sunday.</p>}
+        {status === 'closed' && <p role="status" className="alert py-2">This suggestion was closed without being approved.</p>}
         {problem && <p role="alert" className="alert alert-warning py-2">{problem}</p>}
         {loading && <span className="loading loading-dots" />}
         {pull && !loading && !problem && !items.length && <p>This pull request does not change any map or card.</p>}
@@ -255,7 +255,7 @@ export default function ReviewPanel({ target, review: { items, loading, problem,
               'A map maintainer merges or closes it on GitHub.'
             ) : (
               <>
-                A map maintainer can publish it by commenting <b>approve</b> on GitHub, or turn it down by closing the issue.
+                A map maintainer can approve it by commenting <b>approve</b> on GitHub, or turn it down by closing the issue. Approved changes reach the map each Sunday.
               </>
             )}
           </p>

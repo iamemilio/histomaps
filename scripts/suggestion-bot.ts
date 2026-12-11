@@ -1,12 +1,13 @@
 // Run by .github/workflows/suggestions.yml. A new suggestion gets a preview link;
-// a comment saying "approve" from someone with write access publishes it.
+// a comment saying "approve" from someone with write access saves it to main,
+// where it waits for the weekly release.
 //
 // Everything in an issue is written by a stranger: it is only ever passed to
 // programs as an argument, never through a shell.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { changeInIssue, decode, describe, PUBLISHED, STALE, WATER, type Change } from '../src/lib/change.ts';
+import { changeInIssue, decode, describe, APPROVED, STALE, WATER, type Change } from '../src/lib/change.ts';
 import { applySuggestion } from './apply-suggestion.ts';
 
 export interface Event {
@@ -33,7 +34,7 @@ const say = (event: Event, tools: Tools, text: string) =>
 /** Indented, so nothing in a suggestion is read as formatting or a mention. */
 const quote = (text: string) => text.split('\n').map((line) => `    ${line}`).join('\n');
 
-const UNREADABLE = 'The change data in this suggestion could not be read, so it cannot be published. Please send it again from the map.';
+const UNREADABLE = 'The change data in this suggestion could not be read, so it cannot be approved. Please send it again from the map.';
 
 async function read(event: Event): Promise<Change | undefined> {
   try {
@@ -54,8 +55,8 @@ export async function greet(event: Event, tools: Tools) {
     [
       'Thank you! Your suggestion is waiting for someone who helps run the map. Their answer will show up here.',
       `**[Review this change](https://${owner.toLowerCase()}.github.io/${name}/?review=${event.issue.number})** to see it before and after.`,
-      'Maintainers: comment `approve` to publish it, or press **Close issue** to turn it down.',
-      'This is what would be published:',
+      'Maintainers: comment `approve` to add it to the next weekly release, or press **Close issue** to turn it down.',
+      'This is what would change:',
       quote(describe(change)),
     ].join('\n\n'),
   );
@@ -78,7 +79,7 @@ function wasEdited(number: number, tools: Tools) {
 const markChecked = (sha: string, tools: Tools) =>
   tools.gh('api', `repos/${tools.repo}/check-runs`, '-f', 'name=check', '-f', `head_sha=${sha}`, '-f', 'status=completed', '-f', 'conclusion=success');
 
-/** True if the data changed and the site needs publishing. */
+/** True if the change was saved to main. */
 export async function approve(event: Event, tools: Tools) {
   const { issue, comment } = event;
   if (!isSuggestion(event) || issue.state !== 'open' || !comment || !/^\s*approved?\s*[.!]?\s*$/i.test(comment.body)) return false;
@@ -87,7 +88,7 @@ export async function approve(event: Event, tools: Tools) {
     say(event, tools, why);
     return false;
   };
-  if (!mayPublish(comment.user.login, tools)) return refuse('Only people who help run the map can publish suggestions.');
+  if (!mayPublish(comment.user.login, tools)) return refuse('Only people who help run the map can approve suggestions.');
   if (wasEdited(issue.number, tools)) {
     return refuse('This suggestion was edited after it was sent, so it may not be what was reviewed. Please send it again from the map.');
   }
@@ -108,7 +109,9 @@ export async function approve(event: Event, tools: Tools) {
     } catch (error) {
       const why = (error as Error).message;
       console.error(why); // kept in the Actions log, not repeated on the issue
-      return refuse(why === STALE || why === WATER ? why : 'This suggestion does not pass the data checks, so it was not published. A developer can see why in the Actions tab.');
+      // an approved change that beat this one may not be on the live map yet
+      if (why === STALE) return refuse(`${why} If the map does not show the newer version yet, it will after Sunday's release.`);
+      return refuse(why === WATER ? why : 'This suggestion does not pass the data checks, so it was not approved. A developer can see why in the Actions tab.');
     }
     tools.git('add', 'data');
     tools.git('commit', '-m', `Suggestion #${issue.number}: ${title}`, '-m', `Source: ${change.source}\nApproved by ${comment.user.login}`);
@@ -122,15 +125,15 @@ export async function approve(event: Event, tools: Tools) {
       if (attempt === 5) throw error;
     }
   }
-  // the change is on main now, so nothing below may stop the site being updated
+  // the change is on main now, so a failure tidying up must not look like a failed approval
   for (const tidy of [
     () => tools.git('push', 'origin', '--delete', branch),
-    // how the review screen knows there is nothing left to compare
+    // how the review screen, and the contributor, know it was accepted
     () => {
-      tools.gh('label', 'create', PUBLISHED, '--repo', tools.repo, '--force', '--color', '0e8a16', '--description', 'On the map');
-      tools.gh('issue', 'edit', String(issue.number), '--repo', tools.repo, '--add-label', PUBLISHED);
+      tools.gh('label', 'create', APPROVED, '--repo', tools.repo, '--force', '--color', '0e8a16', '--description', 'In a weekly map release');
+      tools.gh('issue', 'edit', String(issue.number), '--repo', tools.repo, '--add-label', APPROVED);
     },
-    () => say(event, tools, 'Approved. The map will update in a few minutes.'),
+    () => say(event, tools, 'Approved. It will be on the map after the next weekly release, which goes out on Sunday.'),
     () => tools.gh('issue', 'close', String(issue.number), '--repo', tools.repo),
   ]) {
     try {
@@ -156,5 +159,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     },
   };
   if (process.env.GITHUB_EVENT_NAME === 'issues') await greet(event, tools);
-  else if (await approve(event, tools)) appendFileSync(process.env.GITHUB_OUTPUT!, 'published=true\n');
+  else await approve(event, tools);
 }

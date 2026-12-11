@@ -17,16 +17,24 @@ the menu.
 
 ## Reviewing suggestions
 
-Only maintainers can publish: people the owner has added to this repository with write access
+Only maintainers can approve: people the owner has added to this repository with write access
 (Settings, then Collaborators). Anyone else who comments `approve` is told no.
 
 1. Open the suggestion under [Issues](https://github.com/iamemilio/histomaps/issues?q=is%3Aopen+label%3Asuggestion).
 2. Press **Review this change** in the first comment. It opens the map at that spot, with Before and After buttons for the card and the border. Check the source.
-3. To publish it, comment `approve`. To turn it down, press **Close issue**.
+3. To accept it, comment `approve`. To turn it down, press **Close issue**.
 
-Approving saves the change to `data/` and publishes the site within a few minutes. This publishes
-everything on `main`, including code that has not been released yet. A suggestion that was edited
-after it was sent cannot be approved.
+Approving saves the change to `data/` on `main` as its own commit. It does not change the live
+site yet. A suggestion that was edited after it was sent cannot be approved.
+
+## The weekly release
+
+Every Sunday at 22:00 UTC, if anything in `data/` has changed since the latest release, the
+**Weekly map release** workflow cuts the next patch release (v0.2.1, then v0.2.2) and updates the
+site. A release includes everything on `main`, code as well. To release sooner, open
+**Actions → Weekly map release** and press **Run workflow**.
+
+GitHub switches scheduled workflows off after 60 days with no commits, and emails the owner first.
 
 ## Editing the files directly
 

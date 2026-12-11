@@ -3,6 +3,8 @@ name: Publish to Pages
 on:
   release:
     types: [released]
+  # the weekly release, which cannot set off the line above
+  workflow_call:
 
 permissions:
   contents: read

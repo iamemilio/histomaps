@@ -75,7 +75,7 @@ async function issue(change: Change | string, comment = 'approve'): Promise<Even
 
 const change = () => editOf(rome, { summary: 'Rome. @someone ```' });
 
-test('a new suggestion gets a preview link and what it would publish', async () => {
+test('a new suggestion gets a preview link and what it would change', async () => {
   const { tools, comments } = setup();
   await greet(await issue(change()), tools);
   assert.match(comments[0], /https:\/\/someone\.github\.io\/histomaps\/\?review=7/);
@@ -118,7 +118,7 @@ for (const [why, options, expected] of [
   ['a suggestion edited after it was sent', { edited: '2026-01-01T00:00:00Z' }, /edited after it was sent/],
   ['data that fails the checks', { check: () => { throw new Error('bad'); } }, /does not pass the data checks/],
 ] as const) {
-  test(`nothing is published for ${why}`, async () => {
+  test(`nothing is saved for ${why}`, async () => {
     const { tools, comments, closed, log } = setup(options);
     assert.equal(await approve(await issue(change()), tools), false);
     assert.match(comments[0], expected);
@@ -161,13 +161,13 @@ test('pull requests and ordinary issues are left alone', async () => {
   assert.deepEqual(comments, []);
 });
 
-test('a published suggestion is labelled, so the review screen knows', async () => {
+test('an approved suggestion is labelled, so the review screen knows', async () => {
   const { tools } = setup();
   const calls: string[] = [];
   const { gh } = tools;
   tools.gh = (...args) => (calls.push(args.join(' ')), gh(...args));
   await approve(await issue(change()), tools);
-  assert.ok(calls.some((call) => call.startsWith('issue edit 7 ') && call.endsWith('--add-label published')));
+  assert.ok(calls.some((call) => call.startsWith('issue edit 7 ') && call.endsWith('--add-label approved')));
 });
 
 for (const [what, program, matches] of [
@@ -176,7 +176,7 @@ for (const [what, program, matches] of [
   ['commenting', 'gh', (args: string[]) => args[1] === 'comment'],
   ['closing the issue', 'gh', (args: string[]) => args[1] === 'close'],
 ] as const) {
-  test(`the site is still updated when ${what} fails after publishing`, async () => {
+  test(`the approval still stands when ${what} fails after saving`, async () => {
     const { tools, log } = setup();
     const real = tools[program];
     tools[program] = (...args) => {
