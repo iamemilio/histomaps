@@ -28,8 +28,9 @@ Only maintainers can approve: people the owner has added to this repository with
 2. Press **Review this change** in the first comment. It opens the map at that spot, with Before and After buttons for the card and the border. Check the source.
 3. To accept it, comment `approve`. To turn it down, press **Close issue**.
 
-An exact repeat is closed automatically. If two different suggestions are waiting for one realm,
-the first comment on the newer one names the other, so compare them before approving.
+An exact repeat is closed automatically. If another suggestion is waiting for the same realm, the
+first comment on the newer one names it and says whether both can be approved. Approving never
+undoes an earlier approval: a suggestion whose border or text has since changed is refused.
 
 Approving saves the change to `data/` on `main` as its own commit. It does not change the live
 site yet. A suggestion that was edited after it was sent cannot be approved.

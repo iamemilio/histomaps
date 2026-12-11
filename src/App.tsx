@@ -213,6 +213,7 @@ export default function App() {
                 session={session}
                 card={empires.get(session.original?.properties.name ?? '')}
                 shape={shape}
+                onMap={snapshot?.borders.features.map((f) => f.properties.name) ?? []}
                 note={note}
                 onClose={() => setSession(undefined)}
                 onSent={(record) => {

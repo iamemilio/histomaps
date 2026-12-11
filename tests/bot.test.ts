@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { encode, type Change } from '../src/lib/change.ts';
 import { approve, greet, type Event, type Tools } from '../scripts/suggestion-bot.ts';
-import { copyOfData, editOf, indexOfRealm, readMap, tempFolder } from './helpers.ts';
+import { square, copyOfData, editOf, indexOfRealm, readMap, tempFolder } from './helpers.ts';
 
 const rome = indexOfRealm('Roman Empire');
 
@@ -212,7 +212,7 @@ for (const [what, state, labels] of [
 test('a different change to the same realm is kept, and the maintainer told of the other', async () => {
   const { tools, comments, closed } = setup({ listed: [await earlier(3, editOf(rome, { summary: 'Other words.' }))] });
   await greet(await issue(change()), tools);
-  assert.match(comments[0], /also waiting for this realm: #3/);
+  assert.match(comments[0], /also waiting:\n- #3 also changes the description\. Only one of the two can be approved\./);
   assert.deepEqual(closed, []);
 });
 
@@ -228,4 +228,10 @@ test('what a contributor typed cannot format or mention anything in the reply', 
   const { tools, comments } = setup();
   await greet(await issue(editOf(rome, { summary: '@someone <img src=x> [click](http://x)\n# **big**', source: 'A book, page 1' })), tools);
   assert.ok(comments[0].includes('**Description:** @\u200bsomeone \\<img src=x\\> \\[click\\](http://x) # \\*\\*big\\*\\*'));
+});
+
+test('a new realm whose name is already on the map is pointed out', async () => {
+  const { tools, comments } = setup();
+  await greet(await issue({ v: 1, year: 100, name: 'Han', partOf: '', shape: { polygons: square(20, 20) }, source: 'A book', credit: '' }), tools);
+  assert.match(comments[0], /already a realm of this name on the 100 CE map/);
 });

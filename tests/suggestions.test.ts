@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyToCard, describe, issueLink } from '../src/lib/change.ts';
-import { about, citation, isSame, overlaps, readSuggestions, settle, statusOf, type Issue, type Sent } from '../src/lib/suggestions.ts';
+import { citation, isSame, readSuggestions, settle, statusOf, type Issue, type Sent } from '../src/lib/suggestions.ts';
 import { editOf, indexOfRealm } from './helpers.ts';
 
 const rome = indexOfRealm('Roman Empire');
@@ -26,18 +26,6 @@ test('only the very same suggestion counts as a repeat', () => {
   assert.ok(isSame(edit, { ...edit }));
   assert.ok(!isSame(edit, { ...edit, source: 'Another book' }));
   assert.ok(!isSame(edit, { ...edit, summary: 'Rome!' }));
-});
-
-test('suggestions about one realm on one map overlap', () => {
-  assert.ok(overlaps(about(edit), editOf(rome, { partOf: 'Someone' })));
-  assert.ok(!overlaps(about(edit), editOf(han, { summary: 'Han.' })));
-});
-
-test('on another map they only overlap if both change the card all maps share', () => {
-  const elsewhere = { ...edit, year: 200 };
-  assert.ok(overlaps(about(edit), elsewhere));
-  assert.ok(!overlaps(about(edit), { ...elsewhere, summary: undefined }));
-  assert.ok(!overlaps({ ...about(edit), card: false }, elsewhere));
 });
 
 test('the citation is the line publishing adds to the card', () => {

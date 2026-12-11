@@ -3,7 +3,7 @@ import { formatYear, issueLink, type Empire, type Polygons } from '../lib/change
 import { build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
 import { listSuggestions } from '../lib/github';
 import { draftKey, saveDraft } from '../lib/storage';
-import { isSame, overlaps, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
+import { explain, isSame, match, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
 import { isLive, issueLinkTo, openGitHub } from './Pending';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -20,6 +20,8 @@ interface Props {
   session: Session;
   card?: Empire;
   shape?: Polygons;
+  /** The names already on this map */
+  onMap: string[];
   /** From the map: what happened to the last shape drawn or dragged */
   note?: string;
   onClose: () => void;
@@ -27,13 +29,13 @@ interface Props {
   onSent: (record: Sent) => void;
 }
 
-export default function Editor({ session, card, shape, note, onClose, onSent }: Props) {
+export default function Editor({ session, card, shape, onMap, note, onClose, onSent }: Props) {
   const [fields, setFields] = useState(() => session.draft?.fields ?? startingFields(session, card));
   const [link, setLink] = useState<Awaited<ReturnType<typeof issueLink>>>();
   const [others, setOthers] = useState<Listed[]>([]);
   /** Submit was pressed too early, so say what is still needed */
   const [asked, setAsked] = useState(false);
-  const { change, missing } = build(session, card, fields, shape);
+  const { draft, change, missing } = build(session, card, fields, shape);
   const packed = change && JSON.stringify(change);
   const set = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
   const setRow = (i: number, next: Partial<Years>) => set({ years: fields.years.map((row, j) => (j === i ? { ...row, ...next } : row)) });
@@ -58,7 +60,13 @@ export default function Editor({ session, card, shape, note, onClose, onSent }: 
   const name = session.original ? session.original.properties.name : fields.name.trim();
   // turned down, or already on the map, is no longer in the way
   const current = others.filter(({ status, change }) => status === 'open' || (status === 'approved' && !isLive(change)));
-  const waiting = session.original || name ? current.filter((each) => overlaps({ year: session.year, name, index: session.index, card: true }, each.change)) : [];
+  const matches = current.flatMap((each) => {
+    const found = match(draft, each.change);
+    return found ? [{ ...each, found }] : [];
+  });
+  // worth stopping for, as against merely worth knowing
+  const urgent = matches.some(({ found }) => found.kind !== 'apart');
+  const taken = !session.original && !!draft.name && onMap.some((other) => other.toLowerCase() === draft.name.toLowerCase());
   const repeat = change && current.find((each) => isSame(each.change, change));
 
   const submit = () => {
@@ -82,16 +90,23 @@ export default function Editor({ session, card, shape, note, onClose, onSent }: 
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-sm">
-        {waiting.length > 0 && (
-          <div role="status" className="bg-warning text-warning-content rounded-box p-2 text-xs">
+        {matches.length > 0 && (
+          <div role="status" className={`rounded-box flex flex-col gap-1 p-2 text-xs ${urgent ? 'bg-warning text-warning-content' : 'bg-base-200'}`}>
             <p className="font-semibold">Already suggested for {name || 'this area'}:</p>
-            {waiting.slice(0, 5).map((each) => (
-              <a key={each.number} className="link block" href={each.status === 'open' ? `?review=${each.number}` : issueLinkTo(each.number)} target="_blank" rel="noopener noreferrer">
-                See #{each.number}
-                {each.status === 'approved' ? ' (approved, goes live Sunday)' : ' (waiting for review)'}
-              </a>
+            {matches.slice(0, 5).map(({ number, status, found }) => (
+              <p key={number}>
+                <a className="link font-semibold" href={status === 'open' ? `?review=${number}` : issueLinkTo(number)} target="_blank" rel="noopener noreferrer">
+                  #{number}
+                </a>{' '}
+                {explain(found, status === 'approved')}
+              </p>
             ))}
           </div>
+        )}
+        {taken && (
+          <p role="status" className="bg-warning text-warning-content rounded-box p-2 text-xs">
+            {draft.name} is already on this map. If it is the same realm, cancel and edit that one.
+          </p>
         )}
         <p className="bg-base-200 rounded-box p-2 text-xs">
           {session.original

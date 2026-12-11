@@ -1,6 +1,7 @@
 // What has already been suggested, and whether a new one repeats it. The app and
 // the GitHub job both use this file, so keep it free of anything browser-only.
 import { APPROVED, applyToCard, changeInIssue, decode, type Change } from './change.ts';
+import { sameGround } from './geometry.ts';
 
 export type Status = 'open' | 'approved' | 'closed';
 
@@ -44,31 +45,94 @@ export async function readSuggestions(issues: Issue[]): Promise<Listed[]> {
 /** The very same suggestion, source and all. */
 export const isSame = (a: Change, b: Change) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The realm something is about. */
-export interface About {
-  year: number;
-  name: string;
-  /** Place of the shape in the map file; absent for a new realm */
-  index?: number;
-  /** Whether the card's words or years are changing, which every year shares */
-  card: boolean;
+export type Field = 'border' | 'name' | 'ruled by' | 'description' | 'years';
+
+/** The parts of a realm that every map shares, because they are on its card. */
+const ON_CARD: Field[] = ['description', 'years'];
+
+/** What a suggestion changes about the realm it edits. */
+export function changed({ target, was, shape, name, summary, valid }: Change): Field[] {
+  const fields: (Field | false)[] = [
+    !!target && !!shape && 'border',
+    !!target && name !== target.name && 'name',
+    was?.partOf !== undefined && 'ruled by',
+    summary !== undefined && 'description',
+    !!valid && 'years',
+  ];
+  return fields.filter((field) => field !== false);
 }
 
-const editsCard = ({ summary, valid }: Change) => summary !== undefined || valid !== undefined;
+const value = (change: Change, field: Field) =>
+  JSON.stringify({ border: change.shape, name: change.name, 'ruled by': change.partOf, description: change.summary, years: change.valid }[field]);
 
-export const about = (change: Change): About => ({
-  year: change.year,
-  name: change.target?.name ?? change.name,
-  index: change.target?.index,
-  card: editsCard(change),
-});
+/** A name with capitals, accents, spaces and punctuation set aside. */
+const plain = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
 
-/** Whether another suggestion could get in the way of work on this realm. */
-export function overlaps(realm: About, other: Change) {
-  const theirs = about(other);
-  if (realm.name.toLowerCase() !== theirs.name.toLowerCase()) return false;
-  if (realm.year !== theirs.year) return !!realm.name && realm.card && theirs.card;
-  return realm.index === undefined || theirs.index === undefined || realm.index === theirs.index;
+/** What a realm is called, before and after. Unnamed areas have no name to share. */
+const names = ({ target, name }: Change) => [target?.name ?? '', name].map(plain).filter(Boolean);
+
+export interface Match {
+  /**
+   * `same`: they make the same change. `clash`: only one of the two can be approved.
+   * `copy`: it looks like the same new realm. `apart`: both can be approved.
+   */
+  kind: 'same' | 'clash' | 'copy' | 'apart';
+  /** What the two both change */
+  both: Field[];
+  theirs: Field[];
+  mine: Field[];
+}
+
+/** How another suggestion bears on this one, or nothing if it does not. */
+export function match(mine: Change, other: Change): Match | undefined {
+  const [ours, theirs] = [changed(mine), changed(other)];
+  const sameYear = mine.year === other.year;
+  const named = names(mine).some((name) => names(other).includes(name));
+  const kindOf = (both: Field[], whole: boolean): Match['kind'] =>
+    both.length && whole && both.every((field) => value(mine, field) === value(other, field)) ? 'same' : both.length ? 'clash' : 'apart';
+
+  if (sameYear && mine.target && other.target && mine.target.index === other.target.index) {
+    const both = ours.filter((field) => theirs.includes(field));
+    // once a realm is renamed, an edit made under its old name no longer fits
+    const renamed = theirs.includes('name') || ours.includes('name');
+    const kind = kindOf(both, ours.length === theirs.length && both.length === ours.length);
+    return { kind: renamed && kind === 'apart' ? 'clash' : kind, both, theirs, mine: ours };
+  }
+
+  // an edit that keeps its realm's name is not another copy of it, only a new or renamed realm is
+  const fresh = ({ target, name }: Change) => !target || target.name !== name;
+  if (sameYear && (!mine.target || !other.target) && fresh(mine) && fresh(other)) {
+    const drawn = (change: Change) => (change.shape && 'polygons' in change.shape ? change.shape.polygons : undefined);
+    const [a, b] = [drawn(mine), drawn(other)];
+    if (named || (!mine.target && !other.target && a && b && sameGround(a, b))) return { kind: 'copy', both: [], theirs, mine: ours };
+  }
+
+  // another map, or another outline of the same name: only the card is shared
+  const onCard = theirs.filter((field) => ON_CARD.includes(field));
+  if (!named || !onCard.length) return undefined;
+  const both = onCard.filter((field) => ours.includes(field));
+  return { kind: kindOf(both, both.length === ours.length), both, theirs: onCard, mine: ours };
+}
+
+const words: Record<Field, string> = { border: 'the border', name: 'the name', 'ruled by': 'who ruled it', description: 'the description', years: 'the years' };
+const list = (fields: Field[]) => fields.map((field) => words[field]).join(' and ');
+
+/** What to say about a match. `approved` means the other one is waiting only to go live. */
+export function explain({ kind, both, theirs, mine }: Match, approved = false) {
+  const said =
+    kind === 'same' ? 'makes the same change'
+    : kind === 'copy' ? 'looks like the same realm'
+    : kind === 'clash' ? (both.length ? `also changes ${list(both)}` : 'renames the realm')
+    : theirs.length ? `changes ${list(theirs)}`
+    : 'is about this realm too';
+  if (approved) return `${said} and is approved. ${kind === 'clash' ? 'Send yours after Sunday, when it is on the map.' : 'It goes live Sunday.'}`;
+  if (kind === 'clash') return `${said}. Only one of the two can be approved.`;
+  return `${said}.${kind === 'apart' && theirs.length && mine.length ? ' Both can be approved.' : ''}`;
 }
 
 /** The line a published suggestion leaves among its realm's sources. */

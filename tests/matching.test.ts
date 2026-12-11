@@ -1,0 +1,139 @@
+// What gets flagged between two suggestions, what each person is told, and whether
+// that is true: both are then approved in turn.
+import assert from 'node:assert/strict';
+import { cpSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { applySuggestion } from '../scripts/apply-suggestion.ts';
+import { STALE, toPolygons, type Change, type Empire } from '../src/lib/change.ts';
+import { startingFields, build, type Fields, type Session } from '../src/lib/draft.ts';
+import { explain, match, type Match } from '../src/lib/suggestions.ts';
+import { copyOfData, dataDir, indexOfRealm, readMap, square } from './helpers.ts';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const cards = new Map(
+  readdirSync(join(dataDir, 'empires')).map((file) => {
+    const card: Empire = JSON.parse(readFileSync(join(dataDir, 'empires', file), 'utf8'));
+    return [card.name, card];
+  }),
+);
+
+/** The suggestion the app would send for these edits to a realm on the 100 CE map. */
+function edit(realm: string, change: Partial<Fields>, after?: (before: ReturnType<typeof toPolygons>) => ReturnType<typeof toPolygons>): Change {
+  const index = indexOfRealm(realm);
+  const original = readMap(dataDir, 100)[index];
+  const session: Session = { year: 100, original, index };
+  const card = cards.get(realm);
+  const shape = toPolygons(original.geometry);
+  const made = build(session, card, { ...startingFields(session, card), source: 'A book, page 1', ...change }, after ? after(shape) : shape);
+  assert.equal(made.missing, undefined);
+  return made.change!;
+}
+
+/** A border with one point nudged inland. */
+const redrawn = (shape: ReturnType<typeof toPolygons>) => {
+  const next = structuredClone(shape);
+  const ring = next[0][0];
+  ring.splice(1, 1);
+  return next;
+};
+
+const add = (name: string, x = 20, y = 20, extra: Partial<Change> = {}): Change => ({
+  v: 1, year: 100, name, partOf: '', shape: { polygons: square(x, y) }, source: 'A book', credit: '', ...extra,
+});
+
+const rome = 'Roman Empire';
+const words = edit(rome, { summary: 'First words.' });
+const ruler = edit(rome, { partOf: 'Persia' });
+const border = edit(rome, {}, redrawn);
+const renamed = edit(rome, { name: 'Rome' });
+const years = edit(rome, { years: [{ from: '27', fromBce: true, to: '500', toBce: false }] });
+
+/** The one already waiting, the new one, and what the new one is told. */
+const cases: [string, Change, Change, Match['kind'] | 'silent'][] = [
+  ['the same edit, from another source', words, { ...words, source: 'Another book' }, 'same'],
+  ['two descriptions', words, edit(rome, { summary: 'Second words.' }), 'clash'],
+  ['two borders', border, edit(rome, {}, (shape) => redrawn(redrawn(shape))), 'clash'],
+  ['a rename, then anything else', renamed, words, 'clash'],
+  ['description after ruled-by', ruler, words, 'apart'],
+  ['ruled-by after description', words, ruler, 'apart'],
+  ['description after border', border, words, 'apart'],
+  ['border after description', words, border, 'apart'],
+  ['years after description', words, years, 'apart'],
+  ['one new realm, spelled two ways', add('Test Town'), add('Testtown', 60, 20), 'copy'],
+  ['accents and capitals', add('Francia'), add('FRÂNCIA', 60, 20), 'copy'],
+  ['two names for the same ground', add('Test Town'), add('Testville', 20.5, 20), 'copy'],
+  ['a new realm taking the name another is renaming to', renamed, add('Rome'), 'copy'],
+  ['a new realm named after one only having its border redrawn', border, add(rome), 'silent'],
+  ['unrelated realms', words, edit('Han', { summary: 'Han.' }), 'silent'],
+  ['different new realms', add('Test Town'), add('Elsewhere', 60, 20), 'silent'],
+  ['neighbours that only touch', add('Test Town'), add('Elsewhere', 21.5, 20), 'silent'],
+];
+
+for (const [label, waiting, mine, expected] of cases) {
+  test(`${label}: ${expected}`, () => {
+    assert.equal(match(mine, waiting)?.kind ?? 'silent', expected);
+  });
+}
+
+test('the same words on another map are flagged, because every map shares the card', () => {
+  assert.equal(match({ ...words, year: 200 }, words)?.kind, 'same');
+  assert.equal(match({ ...edit(rome, { summary: 'Other.' }), year: 200 }, words)?.kind, 'clash');
+  assert.equal(match({ ...border, year: 200 }, words)?.kind, 'apart');
+  // a border on one map says nothing about another
+  assert.equal(match({ ...words, year: 200 }, border), undefined);
+});
+
+test('before anything is changed, the editor still lists what others are changing', () => {
+  const index = indexOfRealm(rome);
+  const session: Session = { year: 100, original: readMap(dataDir, 100)[index], index };
+  const { draft } = build(session, cards.get(rome), startingFields(session, cards.get(rome)), toPolygons(session.original!.geometry));
+  assert.equal(explain(match(draft, words)!), 'changes the description.');
+  assert.match(explain(match(draft, renamed)!), /renames the realm/);
+});
+
+test('what people are told', () => {
+  assert.equal(explain(match(ruler, words)!), 'changes the description. Both can be approved.');
+  assert.equal(explain(match(edit(rome, { summary: 'Second.' }), words)!), 'also changes the description. Only one of the two can be approved.');
+  assert.equal(explain(match({ ...words }, words)!), 'makes the same change.');
+  assert.equal(explain(match(add('Testtown'), add('Test Town'))!), 'looks like the same realm.');
+  assert.equal(explain(match(edit(rome, { summary: 'Second.' }), words)!, true), 'also changes the description and is approved. Send yours after Sunday, when it is on the map.');
+  assert.equal(explain(match(ruler, words)!, true), 'changes the description and is approved. It goes live Sunday.');
+});
+
+/** Publishes one then the other, as approving both would. */
+function approveBoth(first: Change, second: Change) {
+  const data = copyOfData();
+  applySuggestion(data, first);
+  const before = copyOfData();
+  cpSync(data, before, { recursive: true });
+  try {
+    applySuggestion(data, second);
+  } catch (error) {
+    assert.equal((error as Error).message, STALE);
+    // a refusal leaves nothing half written
+    assert.deepEqual(readMap(data, 100), readMap(before, 100));
+    return undefined;
+  }
+  const realm = readMap(data, 100)[first.target!.index];
+  const card = readdirSync(join(data, 'empires')).map((file) => JSON.parse(readFileSync(join(data, 'empires', file), 'utf8')) as Empire);
+  return { realm, card: card.find((each) => each.name === realm.properties.name)! };
+}
+
+for (const [label, waiting, mine, expected] of cases.filter(([, a, b]) => a.target && b.target)) {
+  if (expected === 'silent') continue;
+  test(`${label}: approving the second is ${expected === 'apart' ? 'safe' : 'refused'}`, () => {
+    assert.equal(!!approveBoth(waiting, mine), expected === 'apart');
+  });
+}
+
+test('approving one never undoes the other', () => {
+  for (const [first, second] of [[ruler, words], [words, ruler]]) {
+    const result = approveBoth(first, second)!;
+    assert.equal(result.realm.properties.partOf, 'Persia');
+    assert.equal(result.card.summary, 'First words.');
+  }
+  const redrawnThenWorded = approveBoth(border, words)!;
+  assert.notDeepEqual(redrawnThenWorded.realm.geometry, readMap(dataDir, 100)[indexOfRealm(rome)].geometry);
+  assert.equal(redrawnThenWorded.card.summary, 'First words.');
+});

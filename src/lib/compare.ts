@@ -31,7 +31,9 @@ function rowsFor(before: Side | undefined, after: Side | undefined, sources: boo
 /** For a suggestion. `original` is the shape being edited, absent for a new realm. */
 export function cardRows(change: Change, original: Realm | undefined, cards: Map<string, Empire>): Row[] {
   const before = change.target && { name: change.target.name, partOf: original?.properties.partOf, card: cards.get(change.target.name) };
-  const after = { name: change.name, partOf: change.partOf, card: applyToCard(cards.get(change.name), change) };
+  // a suggestion that left "ruled by" alone keeps whatever the map has now
+  const partOf = change.was && change.was.partOf === undefined ? original?.properties.partOf : change.partOf;
+  const after = { name: change.name, partOf, card: applyToCard(cards.get(change.name), change) };
   // the source a suggestion adds is shown on its own, with who gave it
   return rowsFor(before, after, false);
 }

@@ -1,7 +1,7 @@
 // Writes one suggestion into the files in data/.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { applyToCard, applyToMap, type Change, type Empire, type Realm } from '../src/lib/change.ts';
+import { applyToCard, applyToMap, checkCard, type Change, type Empire, type Realm } from '../src/lib/change.ts';
 
 /**
  * Replaces or adds one line of a border file. The files keep one realm per line,
@@ -34,10 +34,16 @@ const slug = (name: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 60);
 
-function writeCard(folder: string, change: Change) {
+/** Works out the card a suggestion leaves behind, and returns how to save it. */
+function prepareCard(folder: string, change: Change) {
   const files = readdirSync(folder).filter((file) => file.endsWith('.json'));
   const found = files.find((file) => (JSON.parse(readFileSync(join(folder, file), 'utf8')) as Empire).name === change.name);
   const old = found ? (JSON.parse(readFileSync(join(folder, found), 'utf8')) as Empire) : undefined;
+  // a renamed realm starts a new card, so the text it was edited from is on the old one
+  const edited = change.target && change.target.name !== change.name
+    ? files.map((file) => JSON.parse(readFileSync(join(folder, file), 'utf8')) as Empire).find((card) => card.name === change.target!.name)
+    : old;
+  checkCard(edited, change);
 
   let file = found;
   if (!file) {
@@ -46,12 +52,15 @@ function writeCard(folder: string, change: Change) {
     file = `${base}.json`;
     for (let n = 2; existsSync(join(folder, file)); n++) file = `${base}-${n}.json`;
   }
-  writeFileSync(join(folder, file), `${JSON.stringify(applyToCard(old, change), null, 2)}\n`);
+  const next = `${JSON.stringify(applyToCard(old, change), null, 2)}\n`;
+  return () => writeFileSync(join(folder, file), next);
 }
 
 export function applySuggestion(data: string, change: Change) {
   const map = join(data, 'borders', `${change.year}.geojson`);
   if (!existsSync(map)) throw new Error('There is no map for that year.');
+  // both are checked before either is written
+  const saveCard = prepareCard(join(data, 'empires'), change);
   writeMap(map, change);
-  writeCard(join(data, 'empires'), change);
+  saveCard();
 }
