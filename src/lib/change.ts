@@ -7,8 +7,8 @@ import { z } from 'zod';
 import { openWater, prepareLand } from './geometry.ts';
 
 export const REPO = 'iamemilio/histomaps';
-/** The label the bot puts on a suggestion it has published. */
-export const PUBLISHED = 'published';
+/** The label the bot puts on a suggestion it has saved for the next release. */
+export const APPROVED = 'approved';
 
 /** Longest link GitHub accepts, with room to spare. */
 const LINK_LIMIT = 7500;

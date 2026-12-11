@@ -33,8 +33,8 @@ Then open the address it prints. (Opening `index.html` by double-clicking will n
 Publish a release with a tag that starts with `v`, such as `v1.0.0`. The site then updates at
 <https://iamemilio.github.io/histomaps/>. Pre-releases do not publish.
 
-Approving a map suggestion (see [CONTRIBUTING.md](CONTRIBUTING.md#reviewing-suggestions)) also
-publishes the site, from `main`.
+Approved map suggestions collect on `main` and are released once a week (see
+[CONTRIBUTING.md](CONTRIBUTING.md#the-weekly-release)).
 
 ## Licence
 

@@ -1,0 +1,43 @@
+name: Weekly map release
+
+# Approved suggestions collect on main. Once a week they are released, which updates
+# the site. "Run workflow" on the Actions tab does the same straight away.
+on:
+  schedule:
+    - cron: '0 22 * * 0' # Sundays at 22:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: release
+        run: node scripts/weekly-release.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # a release made by a workflow does not start other workflows, so publish from here
+  publish:
+    needs: release
+    if: needs.release.outputs.tag
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

@@ -11,9 +11,9 @@ test('a suggestion is read with what became of it', async () => {
   try {
     assert.deepEqual(await read({ body: 'x', state: 'open', labels: [{ name: 'suggestion' }] }), { body: 'x', status: 'open' });
     assert.equal((await read({ body: 'x', state: 'closed', labels: [{ name: 'suggestion' }] })).status, 'closed');
-    assert.equal((await read({ body: 'x', state: 'closed', labels: [{ name: 'published' }] })).status, 'published');
-    // published even if closing the issue afterwards failed
-    assert.equal((await read({ body: 'x', state: 'open', labels: [{ name: 'published' }] })).status, 'published');
+    assert.equal((await read({ body: 'x', state: 'closed', labels: [{ name: 'approved' }] })).status, 'approved');
+    // approved even if closing the issue afterwards failed
+    assert.equal((await read({ body: 'x', state: 'open', labels: [{ name: 'approved' }] })).status, 'approved');
   } finally {
     globalThis.fetch = real;
   }
