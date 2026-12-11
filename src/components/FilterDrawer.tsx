@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { mySuggestionsLink, reportLink } from '../lib/report';
+import type { Sent } from '../lib/suggestions';
 import { loadAppearance, setAppearance, type Appearance } from '../lib/theme';
+import { PendingList } from './Pending';
 
 interface Props {
   open: boolean;
@@ -15,6 +17,9 @@ interface Props {
   hasDetail: boolean;
   /** What is on screen, to start a report with */
   reportAbout: string;
+  /** Suggestions sent from this browser */
+  sent: Sent[];
+  onDiscard: (record: Sent) => void;
 }
 
 function Toggle({ label, note, checked, onChange }: {
@@ -65,7 +70,7 @@ function ThemeChoice() {
   const [choice, setChoice] = useState(loadAppearance);
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 font-semibold">Appearance</legend>
+      <legend className="mb-2 text-lg font-bold">Appearance</legend>
       <div className="tabs tabs-box w-full flex-nowrap rounded-full">
         {appearances.map(({ value, label, color, icon }) => {
           const chosen = choice === value;
@@ -113,7 +118,7 @@ export default function FilterDrawer(props: Props) {
     <div className="drawer-side z-[2000]">
       {/* not dimmed, so the effect of a filter can be seen straight away */}
       <div className="drawer-overlay bg-transparent!" onClick={onClose} />
-      <aside id="filters" aria-label="Menu" className="bg-base-100 flex min-h-full w-72 max-w-[85vw] border-base-300 flex-col gap-5 border-r p-4 will-change-auto!">
+      <aside id="filters" aria-label="Menu" className="bg-base-100 flex min-h-full [@media(min-height:700px)]:h-dvh w-72 max-w-[85vw] border-base-300 flex-col gap-5 border-r p-4 will-change-auto!">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">Filters</h2>
           <button ref={closeButton} className="btn btn-circle btn-ghost btn-sm" aria-label="Close filters" onClick={onClose}>✕</button>
@@ -134,8 +139,9 @@ export default function FilterDrawer(props: Props) {
           />
         )}
         <ThemeChoice />
+        <PendingList sent={props.sent} onDiscard={props.onDiscard} />
         <div className="border-base-300 mt-auto flex flex-col gap-2 border-t pt-4">
-          <h2 className="font-semibold">Something wrong?</h2>
+          <h2 className="text-lg font-bold">Something wrong?</h2>
           <p className="text-base-content/80 text-[13px]">
             <span className="pointer-coarse:hidden">Right-click</span>
             <span className="hidden pointer-coarse:inline">Press and hold</span> to suggest edits or report issues in the app, or report general

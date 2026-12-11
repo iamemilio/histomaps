@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatYear, issueLink, type Empire, type Polygons } from '../lib/change';
 import { build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
-import { saveDraft } from '../lib/storage';
+import { listSuggestions } from '../lib/github';
+import { draftKey, saveDraft } from '../lib/storage';
+import { isSame, overlaps, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
+import { isLive, issueLinkTo, openGitHub } from './Pending';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -20,12 +23,14 @@ interface Props {
   /** From the map: what happened to the last shape drawn or dragged */
   note?: string;
   onClose: () => void;
+  /** Submit was pressed, and GitHub is opening */
+  onSent: (record: Sent) => void;
 }
 
-export default function Editor({ session, card, shape, note, onClose }: Props) {
+export default function Editor({ session, card, shape, note, onClose, onSent }: Props) {
   const [fields, setFields] = useState(() => session.draft?.fields ?? startingFields(session, card));
-  const [link, setLink] = useState<{ url: string; paste?: string }>();
-  const [copied, setCopied] = useState(false);
+  const [link, setLink] = useState<Awaited<ReturnType<typeof issueLink>>>();
+  const [others, setOthers] = useState<Listed[]>([]);
   /** Submit was pressed too early, so say what is still needed */
   const [asked, setAsked] = useState(false);
   const { change, missing } = build(session, card, fields, shape);
@@ -37,16 +42,32 @@ export default function Editor({ session, card, shape, note, onClose }: Props) {
   useEffect(() => {
     let current = true;
     setLink(undefined);
-    setCopied(false);
     if (packed) void issueLink(JSON.parse(packed)).then((made) => current && setLink(made));
     return () => {
       current = false;
     };
   }, [packed]);
 
+  // what others have already sent; without it the bot still catches repeats
+  useEffect(() => {
+    listSuggestions()
+      .then(readSuggestions)
+      .then(setOthers, () => {});
+  }, []);
+
+  const name = session.original ? session.original.properties.name : fields.name.trim();
+  // turned down, or already on the map, is no longer in the way
+  const current = others.filter(({ status, change }) => status === 'open' || (status === 'approved' && !isLive(change)));
+  const waiting = session.original || name ? current.filter((each) => overlaps({ year: session.year, name, index: session.index, card: true }, each.change)) : [];
+  const repeat = change && current.find((each) => isSame(each.change, change));
+
   const submit = () => {
+    const record = change && link && { data: link.data, url: link.url, paste: link.paste, name: change.name, year: change.year, draft: draftKey(session) };
+    if (!record) return;
     saveDraft(session, { fields, shape });
-    if (link?.paste) void navigator.clipboard.writeText(link.paste).then(() => setCopied(true));
+    if (record.paste) void navigator.clipboard.writeText(record.paste).catch(() => {});
+    // closed a moment later: the browser will not follow a link that is already gone
+    setTimeout(() => onSent(record));
   };
 
   return (
@@ -61,6 +82,17 @@ export default function Editor({ session, card, shape, note, onClose }: Props) {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-sm">
+        {waiting.length > 0 && (
+          <div role="status" className="bg-warning text-warning-content rounded-box p-2 text-xs">
+            <p className="font-semibold">Already suggested for {name || 'this area'}:</p>
+            {waiting.slice(0, 5).map((each) => (
+              <a key={each.number} className="link block" href={each.status === 'open' ? `?review=${each.number}` : issueLinkTo(each.number)} target="_blank" rel="noopener noreferrer">
+                See #{each.number}
+                {each.status === 'approved' ? ' (approved, goes live Sunday)' : ' (waiting for review)'}
+              </a>
+            ))}
+          </div>
+        )}
         <p className="bg-base-200 rounded-box p-2 text-xs">
           {session.original
             ? 'Grab the orange border anywhere and drag it. Points stay on land, and open water is trimmed off. Right-click a point (or press and hold) to remove it. Zoom in for fine detail.'
@@ -124,8 +156,16 @@ export default function Editor({ session, card, shape, note, onClose }: Props) {
             {note}
           </p>
         )}
-        {link && !missing ? (
-          <a className="btn btn-primary btn-sm" href={link.url} target="_blank" rel="noopener noreferrer" onClick={submit}>
+        {repeat ? (
+          <a className="btn btn-sm" href={issueLinkTo(repeat.number)} target="_blank" rel="noopener noreferrer">
+            Already sent: see #{repeat.number}
+          </a>
+        ) : link && !missing ? (
+          <a className="btn btn-primary btn-sm" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+            // copying comes first: it is refused once the new window has the focus
+            submit();
+            openGitHub(event);
+          }}>
             Submit
           </a>
         ) : (
@@ -140,9 +180,7 @@ export default function Editor({ session, card, shape, note, onClose }: Props) {
         )}
         {!missing && link?.paste && (
           <p className="text-xs" role="status">
-            {copied
-              ? 'Copied. In the GitHub page, paste into "Change data", then press Create.'
-              : 'This is a large change: Submit copies it, and you paste it into "Change data" on GitHub.'}
+            This is a large change: Submit copies it, and you paste it into "Change data" on GitHub.
           </p>
         )}
       </div>

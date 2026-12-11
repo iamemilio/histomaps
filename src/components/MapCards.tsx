@@ -16,10 +16,12 @@ interface Props {
   detail: string;
   onClose: () => void;
   onSuggest: () => void;
+  /** Where an edit of one's own stands */
+  note?: string;
 }
 
 /** Card over the map describing the selected realm. */
-export function RealmCard({ borders, year, selected, detail, onClose, onSuggest }: Props) {
+export function RealmCard({ borders, year, selected, detail, onClose, onSuggest, note }: Props) {
   const name = detail || selected;
   if (!name) return null;
 
@@ -60,6 +62,7 @@ export function RealmCard({ borders, year, selected, detail, onClose, onSuggest 
               </p>
             )}
             {sources.length > 0 && <p className="text-base-content/70 text-xs break-words">Sources: {sources.join('; ')}</p>}
+            {note && <p className="bg-base-200 rounded-box p-2 text-xs">{note}</p>}
             {found && (
               <button className="btn btn-sm mt-1" onClick={onSuggest}>
                 Suggest an edit

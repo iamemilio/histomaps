@@ -1,6 +1,7 @@
 // Reading from GitHub for the review screen. The repo is public, so no sign-in is needed.
-import { APPROVED, REPO } from './change.ts';
+import { REPO } from './change.ts';
 import type { DataFile } from './compare.ts';
+import { statusOf, type Issue } from './suggestions.ts';
 
 const API: string = import.meta.env?.VITE_GITHUB_API ?? 'https://api.github.com';
 const RAW: string = import.meta.env?.VITE_GITHUB_RAW ?? 'https://raw.githubusercontent.com';
@@ -8,20 +9,33 @@ const RAW: string = import.meta.env?.VITE_GITHUB_RAW ?? 'https://raw.githubuserc
 /** Most files a pull request is previewed with, so a huge one does not stall the page */
 const MOST = 30;
 
-async function get(url: string, missing: string) {
-  const response = await fetch(url);
+async function get(url: string, missing: string, options?: RequestInit) {
+  const response = await fetch(url, options);
   if (response.ok) return response;
   if (response.status === 404) throw new Error(missing);
   if (response.status === 403 || response.status === 429) throw new Error('GitHub is limiting requests from here. Try again later.');
   throw new Error('GitHub did not answer. Try again later.');
 }
 
-export type Status = 'open' | 'approved' | 'closed';
+interface Answer {
+  number: number;
+  body: string | null;
+  state: string;
+  labels?: { name: string }[];
+  pull_request?: unknown;
+}
 
-export async function readIssue(number: number): Promise<{ body: string; status: Status }> {
-  const issue = await (await get(`${API}/repos/${REPO}/issues/${number}`, 'There is no suggestion with that number.')).json();
-  const approved = issue.labels?.some(({ name }: { name: string }) => name === APPROVED);
-  return { body: issue.body ?? '', status: approved ? 'approved' : issue.state === 'closed' ? 'closed' : 'open' };
+const asIssue = ({ number, body, state, labels }: Answer): Issue => ({ number, body: body ?? '', status: statusOf(state, labels) });
+
+export async function readIssue(number: number): Promise<Issue> {
+  return asIssue(await (await get(`${API}/repos/${REPO}/issues/${number}`, 'There is no suggestion with that number.')).json());
+}
+
+/** The latest suggestions, whoever made them. */
+export async function listSuggestions(): Promise<Issue[]> {
+  // asked again each time, or one just sent would be missing from a remembered answer
+  const found: Answer[] = await (await get(`${API}/repos/${REPO}/issues?labels=suggestion&state=all&per_page=100`, 'The suggestions could not be listed.', { cache: 'no-cache' })).json();
+  return found.filter((each) => !each.pull_request).map(asIssue);
 }
 
 interface Pull {
