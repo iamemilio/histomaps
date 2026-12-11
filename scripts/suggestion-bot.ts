@@ -7,7 +7,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { changeInIssue, decode, describe, APPROVED, STALE, WATER, type Change } from '../src/lib/change.ts';
+import { changeInIssue, decode, describe, headline, APPROVED, STALE, WATER, type Change } from '../src/lib/change.ts';
+import { about, isSame, overlaps, readSuggestions, statusOf, type Listed } from '../src/lib/suggestions.ts';
 import { applySuggestion } from './apply-suggestion.ts';
 
 export interface Event {
@@ -31,8 +32,8 @@ const isSuggestion = ({ issue }: Event) => !issue.pull_request && !!issue.body?.
 const say = (event: Event, tools: Tools, text: string) =>
   tools.gh('issue', 'comment', String(event.issue.number), '--repo', tools.repo, '--body', text);
 
-/** Indented, so nothing in a suggestion is read as formatting or a mention. */
-const quote = (text: string) => text.split('\n').map((line) => `    ${line}`).join('\n');
+/** So nothing a contributor typed becomes formatting, HTML or a mention in what the bot says. */
+const plain = (value: string) => value.replace(/[\\`*[\]<>|~]/g, '\\$&').replace(/@/g, '@\u200b');
 
 const UNREADABLE = 'The change data in this suggestion could not be read, so it cannot be approved. Please send it again from the map.';
 
@@ -44,10 +45,34 @@ async function read(event: Event): Promise<Change | undefined> {
   }
 }
 
+/** The suggestions sent before this one that were not turned down. */
+async function earlierThan(number: number, tools: Tools): Promise<Listed[]> {
+  try {
+    const found: { number: number; body: string; state: string; labels: { name: string }[] }[] = JSON.parse(
+      tools.gh('issue', 'list', '--repo', tools.repo, '--label', 'suggestion', '--state', 'all', '--limit', '100', '--json', 'number,body,state,labels'),
+    );
+    const issues = found.map((each) => ({ number: each.number, body: each.body, status: statusOf(each.state, each.labels) }));
+    return await readSuggestions(issues.filter((each) => each.number < number && each.status !== 'closed'));
+  } catch (error) {
+    // not knowing about repeats is no reason to leave a contributor unanswered
+    console.error((error as Error).message);
+    return [];
+  }
+}
+
 export async function greet(event: Event, tools: Tools) {
   if (!isSuggestion(event)) return;
   const change = await read(event);
   if (!change) return void say(event, tools, UNREADABLE);
+
+  const earlier = await earlierThan(event.issue.number, tools);
+  const repeat = earlier.find((each) => isSame(each.change, change));
+  if (repeat) {
+    say(event, tools, `This is the same suggestion as #${repeat.number}, so this copy is closed. Follow that one for the answer. If it is not a repeat, someone who helps run the map can reopen this.`);
+    return void tools.gh('issue', 'close', String(event.issue.number), '--repo', tools.repo, '--reason', 'not planned');
+  }
+  const others = earlier.filter((each) => each.status === 'open' && overlaps(about(change), each.change)).map((each) => `#${each.number}`);
+
   const [owner, name] = tools.repo.split('/');
   say(
     event,
@@ -56,9 +81,12 @@ export async function greet(event: Event, tools: Tools) {
       'Thank you! Your suggestion is waiting for someone who helps run the map. Their answer will show up here.',
       `**[Review this change](https://${owner.toLowerCase()}.github.io/${name}/?review=${event.issue.number})** to see it before and after.`,
       'Maintainers: comment `approve` to add it to the next weekly release, or press **Close issue** to turn it down.',
+      others.length && `Maintainers: also waiting for this realm: ${others.join(', ')}. Compare them before approving.`,
       'This is what would change:',
-      quote(describe(change)),
-    ].join('\n\n'),
+      describe(change, plain),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
   );
 }
 
@@ -95,7 +123,7 @@ export async function approve(event: Event, tools: Tools) {
   const change = await read(event);
   if (!change) return refuse(UNREADABLE);
 
-  const title = describe(change).split('\n')[0];
+  const title = headline(change);
   // main only takes commits that passed the check, so the commit is put on a
   // branch of its own, marked as checked, and then moved onto main
   const branch = `suggestion/${issue.number}`;

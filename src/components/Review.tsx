@@ -3,7 +3,8 @@ import { applyToMap, changeInIssue, decode, formatYear, REPO, toPolygons, type C
 import { cardRows, compareData, readFeatures, type DataFile, type Entry, type Row } from '../lib/compare';
 import { empires, realmYears, years, type RealmCollection, type Snapshot } from '../lib/data';
 import { changedAreas } from '../lib/geometry';
-import { readIssue, readPull, type Status } from '../lib/github';
+import { readIssue, readPull } from '../lib/github';
+import type { Status } from '../lib/suggestions';
 
 /** The colours of land gained and lost, here and on the map. */
 export const GAINED = '#16a34a';

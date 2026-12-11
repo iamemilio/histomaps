@@ -40,7 +40,7 @@ function repository() {
   return { origin, clone, markPassed };
 }
 
-function setup({ permission = 'write', edited = 'null', check = () => {}, marks = true } = {}) {
+function setup({ permission = 'write', edited = 'null', check = () => {}, marks = true, listed = [] as object[] } = {}) {
   const repo = repository();
   const job = repo.clone('job');
   const comments: string[] = [];
@@ -53,6 +53,7 @@ function setup({ permission = 'write', edited = 'null', check = () => {}, marks 
     gh: (...args) => {
       if (args[0] === 'issue' && args[1] === 'comment') comments.push(args.at(-1)!);
       else if (args[0] === 'issue' && args[1] === 'close') closed.push(args[2]);
+      else if (args[0] === 'issue' && args[1] === 'list') return JSON.stringify(listed);
       else if (args[1] === 'graphql') return `${edited}\n`;
       else if (args[1].endsWith('/check-runs')) {
         if (marks) repo.markPassed(args.find((arg) => arg.startsWith('head_sha='))!.slice('head_sha='.length));
@@ -79,7 +80,7 @@ test('a new suggestion gets a preview link and what it would change', async () =
   const { tools, comments } = setup();
   await greet(await issue(change()), tools);
   assert.match(comments[0], /https:\/\/someone\.github\.io\/histomaps\/\?review=7/);
-  assert.match(comments[0], /\n    Source: A book, page 1/);
+  assert.match(comments[0], /\n\*\*Source:\*\* A book, page 1/);
 });
 
 test('an approved suggestion is committed, pushed and closed', async () => {
@@ -187,3 +188,44 @@ for (const [what, program, matches] of [
     assert.match(log(), /^Suggestion #7/);
   });
 }
+
+/** An earlier suggestion, as `gh issue list` gives it. */
+const earlier = async (number: number, of: Change, state = 'OPEN', labels: string[] = []) => ({
+  number,
+  state,
+  labels: labels.map((name) => ({ name })),
+  body: (await issue(of)).issue.body,
+});
+
+for (const [what, state, labels] of [
+  ['one still waiting', 'OPEN', []],
+  ['one already approved', 'CLOSED', ['approved']],
+] as const) {
+  test(`an exact repeat of ${what} is closed, pointing at the original`, async () => {
+    const { tools, comments, closed } = setup({ listed: [await earlier(3, change(), state, [...labels])] });
+    await greet(await issue(change()), tools);
+    assert.match(comments[0], /same suggestion as #3/);
+    assert.deepEqual(closed, ['7']);
+  });
+}
+
+test('a different change to the same realm is kept, and the maintainer told of the other', async () => {
+  const { tools, comments, closed } = setup({ listed: [await earlier(3, editOf(rome, { summary: 'Other words.' }))] });
+  await greet(await issue(change()), tools);
+  assert.match(comments[0], /also waiting for this realm: #3/);
+  assert.deepEqual(closed, []);
+});
+
+test('turned down and later suggestions are not held against a new one', async () => {
+  const { tools, comments, closed } = setup({ listed: [await earlier(3, change(), 'CLOSED'), await earlier(9, change())] });
+  await greet(await issue(change()), tools);
+  assert.doesNotMatch(comments[0], /#3|#9/);
+  assert.match(comments[0], /Review this change/);
+  assert.deepEqual(closed, []);
+});
+
+test('what a contributor typed cannot format or mention anything in the reply', async () => {
+  const { tools, comments } = setup();
+  await greet(await issue(editOf(rome, { summary: '@someone <img src=x> [click](http://x)\n# **big**', source: 'A book, page 1' })), tools);
+  assert.ok(comments[0].includes('**Description:** @\u200bsomeone \\<img src=x\\> \\[click\\](http://x) # \\*\\*big\\*\\*'));
+});

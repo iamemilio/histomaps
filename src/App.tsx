@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Editor from './components/Editor';
 import FilterDrawer from './components/FilterDrawer';
+import { isPending, noteFor, SentNotice, useSent } from './components/Pending';
 import { RealmCard, YearCard } from './components/MapCards';
 import ReviewPanel, { GAINED, LOST, reviewTarget, useReview } from './components/Review';
 import SearchBar from './components/SearchBar';
@@ -77,6 +78,12 @@ export default function App() {
       .sort((a, b) => (b.properties.area ?? 0) - (a.properties.area ?? 0))[0];
   };
 
+  const { sent, add, discard, check } = useSent();
+  /** The suggestion just submitted, which the notice over the map is about */
+  const [justSent, setJustSent] = useState('');
+  const noticed = sent.find((each) => each.data === justSent);
+  const waiting = sent.filter(isPending).length;
+
   const review = useReview(reviewing, snapshot, setYear);
   const item = review.items[chosen];
   const side = showAfter ? 'after' : 'before';
@@ -141,17 +148,20 @@ export default function App() {
       <div className="drawer-content">
         <main className="bg-base-200 flex h-dvh flex-col gap-3 p-3">
           <header className="flex items-center gap-3">
-            <button
-              className="btn btn-square btn-sm"
-              aria-label="Open filters"
-              aria-expanded={filtersOpen}
-              aria-controls="filters"
-              onClick={() => setFiltersOpen(true)}
-            >
-              <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
-                <path d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
+            <div className="indicator">
+              {waiting > 0 && <span className="indicator-item badge badge-primary badge-xs">{waiting}</span>}
+              <button
+                className="btn btn-square btn-sm"
+                aria-label={waiting ? `Open menu, ${waiting} pending` : 'Open filters'}
+                aria-expanded={filtersOpen}
+                aria-controls="filters"
+                onClick={() => setFiltersOpen(true)}
+              >
+                <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+            </div>
             <h1 className="text-lg font-bold">Histomaps</h1>
           </header>
 
@@ -182,6 +192,9 @@ export default function App() {
               }}
             />
             <YearCard year={year} />
+            {noticed && !session && !reviewing && (
+              <SentNotice record={noticed} onCheck={() => void check().catch(() => {})} onDiscard={() => discard(noticed)} onHide={() => setJustSent('')} />
+            )}
             {reviewing ? (
               <ReviewPanel
                 target={reviewing}
@@ -202,6 +215,11 @@ export default function App() {
                 shape={shape}
                 note={note}
                 onClose={() => setSession(undefined)}
+                onSent={(record) => {
+                  add(record);
+                  setJustSent(record.data);
+                  setSession(undefined);
+                }}
               />
             ) : (
               <RealmCard
@@ -211,6 +229,7 @@ export default function App() {
                 detail={detail}
                 onClose={() => select('')}
                 onSuggest={() => suggest(shapeOf(selected))}
+                note={noteFor(sent, selected, shownYear)}
               />
             )}
             <p className="bg-base-100/80 absolute right-0 bottom-0 z-[1000] max-w-md rounded-tl-lg px-2 py-1 text-right text-[10px] leading-tight">
@@ -242,6 +261,8 @@ export default function App() {
           setDetail('');
         }}
         hasDetail={!!snapshot?.overlay}
+        sent={sent}
+        onDiscard={discard}
         reportAbout={`${selected || 'Map'}, ${formatYear(year)}`}
       />
     </div>

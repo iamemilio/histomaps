@@ -251,33 +251,41 @@ export function changeInIssue(body: string) {
   return found[1];
 }
 
-export function describe(change: Change) {
-  return [
-    change.target ? `Edit ${change.target.name || 'an unnamed area'} on the ${formatYear(change.year)} map` : `Add ${change.name} to the ${formatYear(change.year)} map`,
-    change.target && change.name !== change.target.name && `Name: ${change.name}`,
-    change.shape && (change.target ? 'Border: changed' : 'Border: drawn'),
-    change.partOf && `Ruled by: ${change.partOf}`,
-    change.valid && `Existed: ${change.valid.map(([from, to]) => `${formatYear(from)} to ${formatYear(to)}`).join(', ') || 'removed'}`,
-    change.summary !== undefined && `Description: ${change.summary || 'removed'}`,
-    `Source: ${change.source}`,
-    change.credit && `From: ${change.credit}`,
-  ]
-    .filter(Boolean)
+export const headline = ({ target, name, year }: Change) =>
+  target ? `Edit ${target.name || 'an unnamed area'} on the ${formatYear(year)} map` : `Add ${name} to the ${formatYear(year)} map`;
+
+/** The change as "key: value" lines of Markdown, for its issue and the comment on it. */
+export function describe(change: Change, clean: (value: string) => string = (value) => value) {
+  const { target, name, year, shape, partOf, valid, summary, source, credit } = change;
+  const lines: [string, string | false | undefined][] = [
+    [target ? 'Edit' : 'New realm', target ? target.name || 'an unnamed area' : name],
+    ['Map', formatYear(year)],
+    ['New name', !!target && name !== target.name && name],
+    ['Border', shape && (target ? 'changed' : 'drawn')],
+    ['Ruled by', partOf],
+    ['Existed', valid && (valid.map(([from, to]) => `${formatYear(from)} to ${formatYear(to)}`).join(', ') || 'removed')],
+    ['Description', summary !== undefined && (summary || 'removed')],
+    ['Source', source],
+    ['From', credit],
+  ];
+  return lines
+    .flatMap(([key, value]) => (value ? [`**${key}:** ${clean(value.replace(/\s+/g, ' '))}`] : []))
     .join('\n');
 }
 
 /**
  * The GitHub page that opens with the suggestion filled in. If it is too long
- * for a link, `paste` holds what the contributor has to paste instead.
+ * for a link, `paste` holds what the contributor has to paste instead. `data` is
+ * the packed change, which the issue can be recognised by.
  */
-export async function issueLink(change: Change): Promise<{ url: string; paste?: string }> {
+export async function issueLink(change: Change): Promise<{ url: string; data: string; paste?: string }> {
   const data = await encode(change);
   const fields = {
     template: 'suggestion.yml',
-    title: `Suggestion: ${change.name} (${formatYear(change.year)})`,
+    title: `Suggestion: ${change.name}`,
     what: describe(change),
   };
   const link = (extra: Record<string, string>) => `https://github.com/${REPO}/issues/new?${new URLSearchParams({ ...fields, ...extra })}`;
   const url = link({ data });
-  return url.length <= LINK_LIMIT ? { url } : { url: link({}), paste: data };
+  return url.length <= LINK_LIMIT ? { url, data } : { url: link({}), data, paste: data };
 }

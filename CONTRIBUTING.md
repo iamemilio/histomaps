@@ -15,6 +15,10 @@ You do not need to know how to code.
 One suggestion changes one realm on one year's map. For anything else, use **Report an issue** in
 the menu.
 
+After pressing the green button, go back to the map. It shows the suggestion as waiting, and lists
+it under **Pending suggestions** in the menu on that device. If someone has already suggested
+something for the same realm, the edit panel links to it, so check it before sending yours.
+
 ## Reviewing suggestions
 
 Only maintainers can approve: people the owner has added to this repository with write access
@@ -23,6 +27,9 @@ Only maintainers can approve: people the owner has added to this repository with
 1. Open the suggestion under [Issues](https://github.com/iamemilio/histomaps/issues?q=is%3Aopen+label%3Asuggestion).
 2. Press **Review this change** in the first comment. It opens the map at that spot, with Before and After buttons for the card and the border. Check the source.
 3. To accept it, comment `approve`. To turn it down, press **Close issue**.
+
+An exact repeat is closed automatically. If two different suggestions are waiting for one realm,
+the first comment on the newer one names the other, so compare them before approving.
 
 Approving saves the change to `data/` on `main` as its own commit. It does not change the live
 site yet. A suggestion that was edited after it was sent cannot be approved.
