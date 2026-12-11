@@ -1,30 +1,14 @@
-import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson';
+import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import { useEffect, useState } from 'react';
 import realmIndex from 'virtual:realm-index';
+import type { Empire, RealmProperties } from './change';
 
-export interface RealmProperties {
-  name: string;
-  /** [longitude, latitude] of the map label */
-  label?: [number, number];
-  /** Relative size, used to decide which labels and chips to show */
-  area?: number;
-  partOf?: string;
-  color?: string;
-}
-
-export type Realm = Feature<Polygon | MultiPolygon, RealmProperties>;
+export { formatYear, type Empire, type Realm, type RealmProperties } from './change';
 
 export type RealmCollection = FeatureCollection<Polygon | MultiPolygon, RealmProperties> & {
   /** Overlays only: the border feature this detail layer stands in for */
   replaces?: string;
 };
-
-export interface Empire {
-  name: string;
-  valid?: [number, number][];
-  summary?: string;
-  sources: string[];
-}
 
 function byYear(files: Record<string, unknown>): Map<number, string> {
   return new Map(
@@ -77,8 +61,6 @@ export function largestRealms(borders: RealmCollection, limit = 8) {
   }
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name]) => name);
 }
-
-export const formatYear = (year: number) => (year < 0 ? `${-year} BCE` : `${year || 1} CE`);
 
 export function colorFor(name: string) {
   let hash = 0;

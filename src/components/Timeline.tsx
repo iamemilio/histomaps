@@ -12,6 +12,8 @@ const after = (year: number) => years[(years.indexOf(year) + 1) % years.length];
 export default function Timeline({ year, onChange }: Props) {
   const [playing, setPlaying] = useState(false);
   const list = useRef<HTMLUListElement>(null);
+  /** Label every stop, or only every few when they are close together */
+  const [stride, setStride] = useState(1);
 
   useEffect(() => {
     if (!playing) return;
@@ -19,25 +21,31 @@ export default function Timeline({ year, onChange }: Props) {
     return () => clearInterval(timer);
   }, [playing, onChange]);
 
-  // keep the current stop in view when the timeline is wider than the screen
+  // the whole timeline always fits the width, so labels thin out on narrow screens
   useEffect(() => {
-    const scroller = list.current;
-    const stop = scroller?.children[years.indexOf(year)] as HTMLElement | undefined;
-    if (!scroller || !stop) return;
-    scroller.scrollTo({ left: stop.offsetLeft + stop.offsetWidth / 2 - scroller.clientWidth / 2, behavior: 'smooth' });
-  }, [year]);
+    const track = list.current!;
+    const measure = () => setStride(Math.max(1, Math.ceil(30 / (track.clientWidth / years.length))));
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(track);
+    return () => watcher.disconnect();
+  }, []);
 
   const choose = (to: number) => {
     setPlaying(false);
     onChange(() => to);
   };
 
-  // Mouse and pen scrub by dragging; touch keeps its usual swipe and tap.
   const scrub = (event: PointerEvent<HTMLUListElement>) => {
-    if (event.pointerType === 'touch' || !(event.buttons & 1)) return;
+    if (!(event.buttons & 1)) return;
     const stops = [...event.currentTarget.children];
     const index = stops.findIndex((stop) => event.clientX < stop.getBoundingClientRect().right);
     choose(years[index < 0 ? years.length - 1 : index]);
+  };
+
+  /** Keeps the drag going when the pointer or finger strays off the timeline. */
+  const press = (event: PointerEvent<HTMLUListElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    scrub(event);
   };
 
   const step = (event: KeyboardEvent) => {
@@ -50,9 +58,9 @@ export default function Timeline({ year, onChange }: Props) {
   };
 
   return (
-    <section aria-label="Timeline" className="flex items-center gap-3">
+    <section aria-label="Timeline" className="flex items-center gap-2 sm:gap-3">
       <button
-        className="btn btn-circle btn-primary shrink-0"
+        className="btn btn-circle btn-primary btn-sm sm:btn-md shrink-0"
         aria-label={playing ? 'Pause' : 'Play'}
         onClick={() => setPlaying(!playing)}
       >
@@ -64,27 +72,31 @@ export default function Timeline({ year, onChange }: Props) {
 
       <ul
         ref={list}
-        className="timeline timeline-horizontal relative min-w-0 flex-1 px-5 cursor-pointer overflow-x-auto select-none [scrollbar-width:none]"
-        onPointerDown={scrub}
+        className="timeline timeline-horizontal relative min-w-0 flex-1 cursor-pointer touch-none px-4 select-none sm:px-5"
+        onPointerDown={press}
         onPointerMove={scrub}
         onKeyDown={step}
       >
         {years.map((stop, i) => {
           const current = stop === year;
+          // the current year is always labelled, and its close neighbours make way for it
+          const labelled = current || (i % stride === 0 && Math.abs(i - years.indexOf(year)) >= stride);
+          const below = Math.round(i / stride) % 2 === 1;
           const line = (reached: boolean) => <hr className={reached ? 'bg-primary' : ''} />;
           return (
-            <li key={stop} className="min-w-9 flex-1">
+            <li key={stop} className="min-w-0 flex-1">
               {i > 0 && line(stop <= year)}
               {/* labels alternate above and below, and take no width of their own */}
-              <div className={`${i % 2 ? 'timeline-end' : 'timeline-start'} flex w-0 justify-center justify-self-center text-xs`}>
-                <span className={`whitespace-nowrap ${current ? 'text-base-content font-bold' : 'text-base-content/60'}`}>
+              <div className={`${below ? 'timeline-end' : 'timeline-start'} flex w-0 justify-center justify-self-center text-xs`}>
+                <span className={`whitespace-nowrap ${current ? 'text-base-content font-bold' : 'text-base-content/60'} ${labelled ? '' : 'invisible'}`}>
                   {formatYear(stop).replace(' CE', '')}
                 </span>
               </div>
               <div className="timeline-middle">
+                {/* the current stop grows without taking more room, so nothing shifts while scrubbing */}
                 <button
-                  className={`block cursor-pointer rounded-full transition-all ${
-                    current ? 'bg-primary ring-primary/30 size-4 ring-4' : stop < year ? 'bg-primary size-2.5' : 'bg-base-300 size-2.5'
+                  className={`block size-1 cursor-pointer rounded-full transition-transform sm:size-2.5 ${
+                    current ? 'bg-primary ring-primary/30 relative z-10 scale-[3] ring-2 sm:scale-150 sm:ring-3' : stop < year ? 'bg-primary' : 'bg-base-300'
                   }`}
                   aria-label={formatYear(stop)}
                   aria-current={current ? 'step' : undefined}

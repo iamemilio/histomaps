@@ -16,6 +16,7 @@ Then open the address it prints. (Opening `index.html` by double-clicking will n
 |---|---|
 | `npm run dev` | Local server that reloads as you edit |
 | `npm run validate` | Checks everything in `data/` |
+| `npm test` | Unit tests for edits, data writing and the approval job |
 | `npm run build` | Type-checks and builds the site into `dist/` |
 
 ## Where things live
@@ -31,6 +32,9 @@ Then open the address it prints. (Opening `index.html` by double-clicking will n
 
 Publish a release with a tag that starts with `v`, such as `v1.0.0`. The site then updates at
 <https://iamemilio.github.io/histomaps/>. Pre-releases do not publish.
+
+Approving a map suggestion (see [CONTRIBUTING.md](CONTRIBUTING.md#reviewing-suggestions)) also
+publishes the site, from `main`.
 
 ## Licence
 

@@ -1,0 +1,19 @@
+name: Report a problem
+description: Something is broken, wrong or missing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        To fix a border, name or description yourself, you can also right-click it on the map and choose **Suggest an edit**.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong?
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where on the map?
+      description: The realm and year, if it is about one

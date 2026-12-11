@@ -1,0 +1,24 @@
+name: Map suggestion
+description: Filled in for you by "Suggest an edit" on the map
+title: "Suggestion: "
+labels: [suggestion]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The map fills this in for you. Press the green button at the bottom to send it.
+        By sending it you agree to share it under this project's GPL-3.0 licence.
+  - type: textarea
+    id: what
+    attributes:
+      label: What changed
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Change data
+      description: Leave this as it is. If it is empty, paste what the map copied for you.
+      render: text
+    validations:
+      required: true

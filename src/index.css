@@ -11,8 +11,16 @@
   --map-graticule: #0000000f;
 }
 
+/* dark: chosen in the menu, or the device's setting when nothing is chosen */
+:root[data-theme='dim'] {
+  --map-sea: #17222b;
+  --map-land: #3a3b36;
+  --map-border: #14161a;
+  --map-graticule: #ffffff10;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --map-sea: #17222b;
     --map-land: #3a3b36;
     --map-border: #14161a;
@@ -27,7 +35,7 @@
 
 /* New snapshots fade in, and selecting a realm eases rather than snaps. */
 .realm {
-  animation: realm-in 0.3s ease-out;
+  animation: realm-in 0.15s ease-out;
   transition: fill-opacity 0.2s, stroke-width 0.2s;
 }
 
@@ -37,7 +45,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+/* on phones, fading hundreds of shapes in is what makes the map feel slow */
+@media (prefers-reduced-motion: reduce), (pointer: coarse) {
   .realm {
     animation: none;
     transition: none;
@@ -70,4 +79,9 @@
   font-weight: 600;
   color: #1c1a17;
   text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff;
+}
+
+/* clicking a shape should not draw the browser's focus box around it */
+.leaflet-interactive:focus:not(:focus-visible) {
+  outline: none;
 }

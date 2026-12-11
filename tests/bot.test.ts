@@ -1,0 +1,138 @@
+// The GitHub job, run against a real git repository with GitHub itself faked.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { encode, type Change } from '../src/lib/change.ts';
+import { approve, greet, type Event, type Tools } from '../scripts/suggestion-bot.ts';
+import { copyOfData, editOf, indexOfRealm, readMap, tempFolder } from './helpers.ts';
+
+const rome = indexOfRealm('Roman Empire');
+
+const gitIn = (cwd: string) => (...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
+
+/** An "origin" holding the data, and the job's clone of it. */
+function repository() {
+  const root = tempFolder();
+  const origin = join(root, 'origin.git');
+  const seed = copyOfData();
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  const wrap = join(root, 'seed');
+  execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', origin, wrap], { stdio: 'pipe' });
+  execFileSync(process.execPath, ['-e', 'require("fs").cpSync(process.argv[1], process.argv[2], {recursive: true})', seed, join(wrap, 'data')]);
+  const git = gitIn(wrap);
+  git('add', '.');
+  git('commit', '-qm', 'start');
+  git('push', '-q', 'origin', 'HEAD:main');
+  const clone = (name: string) => {
+    execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', origin, join(root, name)], { stdio: 'pipe' });
+    return join(root, name);
+  };
+  return { origin, clone };
+}
+
+function setup({ permission = 'write', edited = 'null', validate = () => {} } = {}) {
+  const repo = repository();
+  const job = repo.clone('job');
+  const comments: string[] = [];
+  const closed: string[] = [];
+  const tools: Tools = {
+    repo: 'someone/histomaps',
+    data: join(job, 'data'),
+    git: gitIn(job),
+    validate,
+    gh: (...args) => {
+      if (args[0] === 'issue' && args[1] === 'comment') comments.push(args.at(-1)!);
+      else if (args[0] === 'issue' && args[1] === 'close') closed.push(args[2]);
+      else if (args[1] === 'graphql') return `${edited}\n`;
+      else return `${permission}\n`;
+      return '';
+    },
+  };
+  const log = () => gitIn(repo.origin)('log', '--format=%s');
+  return { repo, job, tools, comments, closed, log };
+}
+
+async function issue(change: Change | string, comment = 'approve'): Promise<Event> {
+  const data = typeof change === 'string' ? change : await encode(change);
+  return {
+    issue: { number: 7, state: 'open', body: `### What changed\n\nx\n\n### Change data\n\n\`\`\`text\n${data}\n\`\`\`` },
+    comment: { body: comment, user: { login: 'friend' } },
+  };
+}
+
+const change = () => editOf(rome, { summary: 'Rome. @someone ```' });
+
+test('a new suggestion gets a preview link and what it would publish', async () => {
+  const { tools, comments } = setup();
+  await greet(await issue(change()), tools);
+  assert.match(comments[0], /https:\/\/someone\.github\.io\/histomaps\/\?review=7/);
+  assert.match(comments[0], /\n    Source: A book, page 1/);
+});
+
+test('an approved suggestion is committed, pushed and closed', async () => {
+  const { tools, job, comments, closed, log } = setup();
+  assert.equal(await approve(await issue(change()), tools), true);
+  assert.match(log(), /^Suggestion #7: Edit Roman Empire on the 100 CE map/);
+  assert.equal(readMap(join(job, 'data'), 100)[rome].properties.name, 'Roman Empire');
+  assert.match(comments[0], /Approved/);
+  assert.deepEqual(closed, ['7']);
+});
+
+test('other comments are ignored', async () => {
+  const { tools, comments, log } = setup();
+  for (const comment of ['looks wrong', 'approve this? no', 'I would not approve']) {
+    assert.equal(await approve(await issue(change(), comment), tools), false);
+  }
+  assert.deepEqual(comments, []);
+  assert.equal(log(), 'start\n');
+});
+
+for (const [why, options, expected] of [
+  ['someone without write access', { permission: 'read' }, /Only people who help run/],
+  ['a suggestion edited after it was sent', { edited: '2026-01-01T00:00:00Z' }, /edited after it was sent/],
+  ['data that fails the checks', { validate: () => { throw new Error('bad'); } }, /does not pass the data checks/],
+] as const) {
+  test(`nothing is published for ${why}`, async () => {
+    const { tools, comments, closed, log } = setup(options);
+    assert.equal(await approve(await issue(change()), tools), false);
+    assert.match(comments[0], expected);
+    assert.equal(log(), 'start\n');
+    assert.deepEqual(closed, []);
+  });
+}
+
+test('unreadable data is refused', async () => {
+  const { tools, comments, log } = setup();
+  assert.equal(await approve(await issue('"; rm -rf / #'), tools), false);
+  assert.match(comments[0], /could not be read/);
+  assert.equal(log(), 'start\n');
+});
+
+test('a push that loses a race is tried again on top of the other change', async () => {
+  const state = setup();
+  const other = state.repo.clone('other');
+  let raced = false;
+  state.tools.validate = () => {
+    if (raced) return;
+    raced = true;
+    const git = gitIn(other);
+    writeFileSync(join(other, 'note.txt'), 'someone else');
+    git('add', '.');
+    git('commit', '-qm', 'someone else');
+    git('push', '-q', 'origin', 'HEAD:main');
+  };
+  const published = await approve(await issue(change()), state.tools);
+  assert.equal(published, true, state.comments.join());
+  assert.deepEqual(state.log().trim().split('\n').slice(1), ['someone else', 'start']);
+});
+
+test('pull requests and ordinary issues are left alone', async () => {
+  const { tools, comments } = setup();
+  const event = await issue(change());
+  await greet({ ...event, issue: { ...event.issue, pull_request: {} } }, tools);
+  await greet({ ...event, issue: { ...event.issue, body: 'The map is broken' } }, tools);
+  assert.deepEqual(comments, []);
+});

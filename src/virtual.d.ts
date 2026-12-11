@@ -8,3 +8,8 @@ declare module 'polylabel' {
   /** The point inside a polygon that is farthest from its edges. */
   export default function polylabel(polygon: number[][][], precision?: number): [number, number] & { distance: number };
 }
+
+interface ImportMetaEnv {
+  /** Stands in for GitHub's API when testing the review view */
+  readonly VITE_GITHUB_API?: string;
+}

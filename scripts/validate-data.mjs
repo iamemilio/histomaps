@@ -1,5 +1,7 @@
 // Checks every file in data/. Run with `npm run validate`; CI runs it on each pull request.
 import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 
 const year = z.number().int().min(-10000).max(2100);
@@ -34,11 +36,13 @@ const empire = z.strictObject({
   sources: z.array(z.string().min(1)).min(1, 'add at least one source'),
 });
 
+// another folder can be given, which is how the tests check what they write
+const root = process.argv[2] ? pathToFileURL(`${resolve(process.argv[2])}/`) : new URL('../data/', import.meta.url);
 const problems = [];
 const names = new Set();
 
 function check(folder, extension, schema, fileName) {
-  const directory = new URL(`../data/${folder}/`, import.meta.url);
+  const directory = new URL(`${folder}/`, root);
   const results = [];
   for (const file of readdirSync(directory).sort()) {
     const where = `data/${folder}/${file}`;

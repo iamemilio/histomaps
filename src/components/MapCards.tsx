@@ -15,16 +15,19 @@ interface Props {
   selected: string;
   detail: string;
   onClose: () => void;
+  onSuggest: () => void;
 }
 
 /** Card over the map describing the selected realm. */
-export function RealmCard({ borders, year, selected, detail, onClose }: Props) {
+export function RealmCard({ borders, year, selected, detail, onClose, onSuggest }: Props) {
   const name = detail || selected;
   if (!name) return null;
 
   const found = borders?.features.find((f) => f.properties.name === selected);
   const empire = empires.get(selected);
   const onMaps = realmYears.get(selected);
+  // placeholders left from the first prototype are not worth showing
+  const sources = empire?.sources.filter((source) => !source.startsWith('TODO')) ?? [];
 
   return (
     <aside className="card bg-base-100/95 absolute bottom-3 left-3 z-[1001] max-h-[60%] w-72 max-w-[calc(100%-1.5rem)] overflow-auto shadow-lg">
@@ -55,6 +58,12 @@ export function RealmCard({ borders, year, selected, detail, onClose }: Props) {
                   ? `Only on the ${formatYear(onMaps[0])} map`
                   : `On ${onMaps.length} maps, ${formatYear(onMaps[0])} to ${formatYear(onMaps[onMaps.length - 1])}`}
               </p>
+            )}
+            {sources.length > 0 && <p className="text-base-content/70 text-xs break-words">Sources: {sources.join('; ')}</p>}
+            {found && (
+              <button className="btn btn-sm mt-1" onClick={onSuggest}>
+                Suggest an edit
+              </button>
             )}
           </>
         )}

@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { reportLink } from '../lib/report';
+import { loadAppearance, setAppearance, type Appearance } from '../lib/theme';
 
 interface Props {
   open: boolean;
@@ -11,6 +13,8 @@ interface Props {
   onShowDetail: (show: boolean) => void;
   /** Only some maps have extra detail */
   hasDetail: boolean;
+  /** What is on screen, to start a report with */
+  reportAbout: string;
 }
 
 function Toggle({ label, note, checked, onChange }: {
@@ -35,6 +39,37 @@ function Toggle({ label, note, checked, onChange }: {
   );
 }
 
+const appearances: [Appearance, string][] = [
+  ['device', 'Device'],
+  ['light', 'Light'],
+  ['dark', 'Dark'],
+];
+
+function ThemeChoice() {
+  const [choice, setChoice] = useState(loadAppearance);
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 font-semibold">Appearance</legend>
+      <div className="join w-full">
+        {appearances.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={`btn btn-sm join-item flex-1 ${choice === value ? 'btn-primary' : ''}`}
+            aria-pressed={choice === value}
+            onClick={() => {
+              setAppearance(value);
+              setChoice(value);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** daisyUI's drawer: map filters in a panel that slides in from the left. */
 export default function FilterDrawer(props: Props) {
   const { open, onClose } = props;
@@ -56,7 +91,7 @@ export default function FilterDrawer(props: Props) {
     <div className="drawer-side z-[2000]">
       {/* not dimmed, so the effect of a filter can be seen straight away */}
       <div className="drawer-overlay bg-transparent!" onClick={onClose} />
-      <aside id="filters" aria-label="Filters" className="bg-base-100 flex min-h-full w-72 max-w-[85vw] border-base-300 flex-col gap-5 border-r p-4 will-change-auto!">
+      <aside id="filters" aria-label="Menu" className="bg-base-100 flex min-h-full w-72 max-w-[85vw] border-base-300 flex-col gap-5 border-r p-4 will-change-auto!">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">Filters</h2>
           <button ref={closeButton} className="btn btn-circle btn-ghost btn-sm" aria-label="Close filters" onClick={onClose}>✕</button>
@@ -76,6 +111,18 @@ export default function FilterDrawer(props: Props) {
             onChange={props.onShowDetail}
           />
         )}
+        <ThemeChoice />
+        <div className="border-base-300 mt-auto flex flex-col gap-2 border-t pt-4">
+          <h2 className="font-semibold">Something wrong?</h2>
+          <p className="text-base-content/80 text-[13px]">
+            <span className="pointer-coarse:hidden">Right-click</span>
+            <span className="hidden pointer-coarse:inline">Press and hold</span> to suggest edits or report issues in the app, or report general
+            issues here.
+          </p>
+          <a className="btn btn-sm" href={reportLink(props.reportAbout)} target="_blank" rel="noopener noreferrer">
+            Report an issue
+          </a>
+        </div>
       </aside>
     </div>
   );

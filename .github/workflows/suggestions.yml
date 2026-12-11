@@ -1,0 +1,69 @@
+name: Map suggestions
+
+# A new suggestion gets a preview link. A comment saying "approve" from someone
+# with write access saves it to data/ and publishes the site.
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  suggestion:
+    if: ${{ !github.event.issue.pull_request && contains(github.event.issue.body, '### Change data') && (github.event_name == 'issues' || startsWith(github.event.comment.body, 'approve')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      published: ${{ steps.bot.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - id: bot
+        run: node scripts/suggestion-bot.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # commits made by a workflow do not start other workflows, so publish from here
+  publish:
+    needs: suggestion
+    if: needs.suggestion.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run validate
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Histomaps · Historical Atlas</title>
+    <script>
+      // before anything is drawn, so a chosen theme does not flash the other one
+      try {
+        const saved = localStorage.getItem('histomaps-theme');
+        if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved === 'dark' ? 'dim' : 'nord';
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
