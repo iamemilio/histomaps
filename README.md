@@ -28,6 +28,10 @@ Then open the address it prints. (Opening `index.html` by double-clicking will n
     src/components/               map, timeline, search, filters
     .github/workflows/            checks and publishing
 
+## Working on it with an AI agent
+
+Start with [AGENTS.md](AGENTS.md).
+
 ## Publish
 
 Publish a release with a tag that starts with `v`, such as `v1.0.0`. The site then updates at
