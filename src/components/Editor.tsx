@@ -81,25 +81,23 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
   }, [lost]);
 
   const submit = () => {
-    const record = change && link && { data: link.data, url: link.url, paste: link.paste, name: change.name, year: change.year, draft: draftKey(session) };
+    const record = change && link?.url && { data: link.data, url: link.url, name: change.name, year: change.year, draft: draftKey(session) };
     if (!record) return;
     saveDraft(session, { fields, shape });
     // closed a moment later: the browser will not follow a link that is already gone
-    const close = (copied?: boolean) => setTimeout(() => onSent({ ...record, copied }));
-    if (record.paste) void navigator.clipboard.writeText(record.paste).then(() => close(true), () => close(false));
-    else close();
+    setTimeout(() => onSent(record));
   };
 
   const sendLink = (label: string) => (
     <a className="btn btn-primary btn-sm" href={link!.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
-      // copying comes first: it is refused once the new window has the focus
       submit();
       openGitHub(event);
     }}>
       {label}
     </a>
   );
-  const ready = !!link && !missing && !repeat && !checking;
+  const tooBig = !!link && !link.url;
+  const ready = !!link?.url && !missing && !repeat && !checking;
 
   return (
     <aside aria-label="Suggest a change" className="card bg-base-100 absolute inset-x-2 bottom-2 z-[1002] max-h-[55%] shadow-xl sm:inset-x-auto sm:top-3 sm:right-3 sm:bottom-3 sm:max-h-none sm:w-80">
@@ -216,9 +214,9 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
             Couldn't check what others have sent, so yours may repeat one.
           </p>
         )}
-        {!missing && link?.paste && (
-          <p className="text-xs" role="status">
-            Too big to fill in for you: Submit copies it, and you paste it into "Change data" on GitHub.
+        {!missing && tooBig && (
+          <p className="text-xs" role="alert">
+            This border is too big to send. Make a smaller change.
           </p>
         )}
       </div>

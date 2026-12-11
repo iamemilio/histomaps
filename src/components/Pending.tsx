@@ -81,10 +81,6 @@ export function useSent() {
   return { sent, add, discard, check };
 }
 
-const copy = ({ paste }: Sent) => {
-  if (paste) void navigator.clipboard.writeText(paste).catch(() => {});
-};
-
 /**
  * On a computer, GitHub opens in a small window, so the map stays in view behind it.
  * Phones, and a browser that refuses the window, follow the link as usual.
@@ -99,10 +95,7 @@ export function openGitHub(event: MouseEvent<HTMLAnchorElement>) {
 
 function Reopen({ record, children }: { record: Sent; children: string }) {
   return (
-    <a className="link" href={record.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
-      copy(record);
-      openGitHub(event);
-    }}>
+    <a className="link" href={record.url} target="_blank" rel="noopener noreferrer" onClick={openGitHub}>
       {children}
     </a>
   );
@@ -123,7 +116,7 @@ export function SentNotice({ record, onCheck, onDiscard, onHide }: NoticeProps) 
       className="card bg-base-100 border-primary absolute inset-x-2 top-24 z-[1002] gap-1 border-2 p-3 text-sm shadow-xl sm:inset-x-auto sm:top-3 sm:left-1/2 sm:w-80 sm:-translate-x-1/2"
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="font-bold">{record.issue ? 'Sent! Waiting for review.' : record.paste ? 'Almost done: paste, then press Create.' : 'Almost done: press Create on GitHub.'}</p>
+        <p className="font-bold">{record.issue ? 'Sent! Waiting for review.' : 'Almost done: press Create on GitHub.'}</p>
         <button className="btn btn-circle btn-ghost btn-xs" aria-label="Hide" onClick={onHide}>✕</button>
       </div>
       {record.issue ? (
@@ -136,15 +129,6 @@ export function SentNotice({ record, onCheck, onDiscard, onHide }: NoticeProps) 
         </p>
       ) : (
         <>
-          {record.paste &&
-            (record.copied !== false ? (
-              <p>Too big to fill in for you, so "Change data" is empty on GitHub. It is copied: paste it there.</p>
-            ) : (
-              <label className="flex flex-col gap-1">
-                Too big to fill in for you, and copying didn't work. Copy this into "Change data" on GitHub.
-                <textarea className="textarea textarea-sm w-full" rows={2} readOnly value={record.paste} onFocus={(event) => event.target.select()} />
-              </label>
-            ))}
           <p className="text-base-content/70">This updates once GitHub has it.</p>
           <div className="flex gap-4">
             <Reopen record={record}>Open GitHub again</Reopen>

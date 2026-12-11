@@ -237,10 +237,6 @@ export interface Sent {
   data: string;
   /** GitHub's filled-in page, to open again */
   url: string;
-  /** Too long for the link, so it has to be pasted */
-  paste?: string;
-  /** Whether `paste` reached the clipboard */
-  copied?: boolean;
   name: string;
   year: number;
   /** Where its draft is kept until GitHub has it */

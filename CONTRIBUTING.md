@@ -19,7 +19,7 @@ After pressing the green button, go back to the map. It shows the suggestion as 
 it under **Pending suggestions** in the menu on that device. If yours looks like one already
 suggested, whether it is still waiting or was turned down, the edit panel lists up to three, the
 closest to yours first. Press **Compare** to see theirs beside yours, on the map for a border, and
-you are asked to confirm before yours is sent. A suggestion that changes nothing cannot be sent.
+you are asked to confirm before yours is sent. A suggestion that changes nothing cannot be sent. A suggestion that did not come through the map's form is closed; send it again from the map.
 
 ## Reviewing suggestions
 

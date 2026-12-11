@@ -18,7 +18,7 @@ body:
     id: data
     attributes:
       label: Change data
-      description: Leave this as it is. If it is empty, paste what the map copied for you.
+      description: Filled in by the map. Leave it as it is.
       render: text
     validations:
       required: true

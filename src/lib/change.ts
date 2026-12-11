@@ -296,18 +296,17 @@ export function describe(change: Change, clean: (value: string) => string = (val
 export type Origin = 'Realm card' | 'Map menu' | 'Side menu';
 
 /**
- * The GitHub page that opens with the suggestion filled in. If it is too long
- * for a link, `paste` holds what the contributor has to paste instead. `data` is
- * the packed change, which the issue can be recognised by.
+ * The GitHub page that opens with the suggestion filled in. A change too big to
+ * fill in that way gets no `url` and cannot be sent. `data` is the packed change,
+ * which the issue can be recognised by.
  */
-export async function issueLink(change: Change, from: Origin): Promise<{ url: string; data: string; paste?: string }> {
+export async function issueLink(change: Change, from: Origin): Promise<{ url?: string; data: string }> {
   const data = await encode(change);
   const fields = {
     template: 'suggestion.yml',
     title: `Suggestion: ${change.name}`,
     what: `${describe(change)}\n**Sent from:** ${from}`,
   };
-  const link = (extra: Record<string, string>) => `https://github.com/${REPO}/issues/new?${new URLSearchParams({ ...fields, ...extra })}`;
-  const url = link({ data });
-  return url.length <= LINK_LIMIT ? { url, data } : { url: link({}), data, paste: data };
+  const url = `https://github.com/${REPO}/issues/new?${new URLSearchParams({ ...fields, data })}`;
+  return url.length <= LINK_LIMIT ? { url, data } : { data };
 }

@@ -54,7 +54,7 @@ test('the issue reads as bold keys with plain values', () => {
 
 test('the title names the realm, not the year of the map', async () => {
   const { url } = await issueLink(edit, 'Map menu');
-  assert.equal(new URL(url).searchParams.get('title'), 'Suggestion: Roman Empire');
+  assert.equal(new URL(url!).searchParams.get('title'), 'Suggestion: Roman Empire');
 });
 
 test('a closed suggestion counts as turned down only if someone running the map closed it', async (t) => {

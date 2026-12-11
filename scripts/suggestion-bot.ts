@@ -13,7 +13,7 @@ import { explain, isSame, rank, readSuggestions, MOST_SHOWN, statusOf, type List
 import { applySuggestion } from './apply-suggestion.ts';
 
 export interface Event {
-  issue: { number: number; body: string | null; state: string; pull_request?: unknown };
+  issue: { number: number; title?: string; body: string | null; state: string; pull_request?: unknown };
   comment?: { body: string; user: { login: string } };
 }
 
@@ -28,7 +28,8 @@ export interface Tools {
   check: () => void;
 }
 
-const isSuggestion = ({ issue }: Event) => !issue.pull_request && !!issue.body?.includes('### Change data');
+// the title alone is enough, so that one which skipped the form is still answered
+const isSuggestion = ({ issue }: Event) => !issue.pull_request && (!!issue.title?.startsWith('Suggestion:') || !!issue.body?.includes('### Change data'));
 
 const say = (event: Event, tools: Tools, text: string) =>
   tools.gh('issue', 'comment', String(event.issue.number), '--repo', tools.repo, '--body', text);
@@ -36,7 +37,7 @@ const say = (event: Event, tools: Tools, text: string) =>
 /** So nothing a contributor typed becomes formatting, HTML or a mention in what the bot says. */
 const plain = (value: string) => value.replace(/[\\`*[\]<>|~]/g, '\\$&').replace(/@/g, '@\u200b');
 
-const UNREADABLE = 'The change data in this suggestion could not be read, so it cannot be approved. Please send it again from the map.';
+const UNREADABLE = 'This suggestion is not in the right format, so it cannot be used. Please send it again from the map, in a web browser.';
 
 async function read(event: Event): Promise<Change | undefined> {
   try {
@@ -74,7 +75,10 @@ function isOnMap({ year, name }: Change, tools: Tools) {
 export async function greet(event: Event, tools: Tools) {
   if (!isSuggestion(event)) return;
   const change = await read(event);
-  if (!change) return void say(event, tools, UNREADABLE);
+  if (!change) {
+    say(event, tools, UNREADABLE);
+    return void tools.gh('issue', 'close', String(event.issue.number), '--repo', tools.repo, '--reason', 'not planned');
+  }
 
   const earlier = await earlierThan(event.issue.number, tools);
   const repeat = earlier.find((each) => isSame(each.change, change));

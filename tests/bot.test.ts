@@ -131,9 +131,22 @@ for (const [why, options, expected] of [
 test('unreadable data is refused', async () => {
   const { tools, comments, log } = setup();
   assert.equal(await approve(await issue('"; rm -rf / #'), tools), false);
-  assert.match(comments[0], /could not be read/);
+  assert.match(comments[0], /not in the right format/);
   assert.equal(log(), 'start\n');
 });
+
+for (const [why, body] of [
+  ['skipped the form', 'This is a test issue'],
+  ['was left empty', null],
+  ['has data that cannot be read', '### Change data\n\n```text\nnonsense\n```'],
+] as const) {
+  test(`a suggestion that ${why} is closed, to be sent again`, async () => {
+    const { tools, comments, closed } = setup();
+    await greet({ issue: { number: 7, state: 'open', title: 'Suggestion: Byzantine Empire (1230 CE)', body } }, tools);
+    assert.match(comments[0], /not in the right format.*send it again from the map/);
+    assert.deepEqual(closed, ['7']);
+  });
+}
 
 test('a push that loses a race is tried again on top of the other change', async () => {
   const state = setup();
