@@ -1,7 +1,7 @@
 // The GitHub job, run against a real git repository with GitHub itself faked.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { encode, type Change } from '../src/lib/change.ts';
@@ -26,14 +26,21 @@ function repository() {
   git('add', '.');
   git('commit', '-qm', 'start');
   git('push', '-q', 'origin', 'HEAD:main');
+  // like branch protection: main only takes a commit that was marked as checked
+  const passed = join(origin, 'passed');
+  writeFileSync(passed, '');
+  const hook = join(origin, 'hooks', 'pre-receive');
+  writeFileSync(hook, '#!/bin/sh\nwhile read old new ref; do\n  if [ "$ref" = refs/heads/main ]; then grep -qx "$new" passed || exit 1; fi\ndone\n');
+  chmodSync(hook, 0o755);
+  const markPassed = (sha: string) => appendFileSync(passed, `${sha}\n`);
   const clone = (name: string) => {
     execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', origin, join(root, name)], { stdio: 'pipe' });
     return join(root, name);
   };
-  return { origin, clone };
+  return { origin, clone, markPassed };
 }
 
-function setup({ permission = 'write', edited = 'null', validate = () => {} } = {}) {
+function setup({ permission = 'write', edited = 'null', check = () => {}, marks = true } = {}) {
   const repo = repository();
   const job = repo.clone('job');
   const comments: string[] = [];
@@ -42,11 +49,14 @@ function setup({ permission = 'write', edited = 'null', validate = () => {} } = 
     repo: 'someone/histomaps',
     data: join(job, 'data'),
     git: gitIn(job),
-    validate,
+    check,
     gh: (...args) => {
       if (args[0] === 'issue' && args[1] === 'comment') comments.push(args.at(-1)!);
       else if (args[0] === 'issue' && args[1] === 'close') closed.push(args[2]);
       else if (args[1] === 'graphql') return `${edited}\n`;
+      else if (args[1].endsWith('/check-runs')) {
+        if (marks) repo.markPassed(args.find((arg) => arg.startsWith('head_sha='))!.slice('head_sha='.length));
+      }
       else return `${permission}\n`;
       return '';
     },
@@ -81,6 +91,19 @@ test('an approved suggestion is committed, pushed and closed', async () => {
   assert.deepEqual(closed, ['7']);
 });
 
+test('main only takes the commit once it is marked as checked', async () => {
+  const { tools, closed, log } = setup({ marks: false });
+  await assert.rejects(async () => approve(await issue(change()), tools));
+  assert.equal(log(), 'start\n');
+  assert.deepEqual(closed, []);
+});
+
+test('the branch used for checking is removed afterwards', async () => {
+  const { tools, repo } = setup();
+  await approve(await issue(change()), tools);
+  assert.equal(gitIn(repo.origin)('branch', '--list', 'suggestion/*'), '');
+});
+
 test('other comments are ignored', async () => {
   const { tools, comments, log } = setup();
   for (const comment of ['looks wrong', 'approve this? no', 'I would not approve']) {
@@ -93,7 +116,7 @@ test('other comments are ignored', async () => {
 for (const [why, options, expected] of [
   ['someone without write access', { permission: 'read' }, /Only people who help run/],
   ['a suggestion edited after it was sent', { edited: '2026-01-01T00:00:00Z' }, /edited after it was sent/],
-  ['data that fails the checks', { validate: () => { throw new Error('bad'); } }, /does not pass the data checks/],
+  ['data that fails the checks', { check: () => { throw new Error('bad'); } }, /does not pass the data checks/],
 ] as const) {
   test(`nothing is published for ${why}`, async () => {
     const { tools, comments, closed, log } = setup(options);
@@ -115,13 +138,14 @@ test('a push that loses a race is tried again on top of the other change', async
   const state = setup();
   const other = state.repo.clone('other');
   let raced = false;
-  state.tools.validate = () => {
+  state.tools.check = () => {
     if (raced) return;
     raced = true;
     const git = gitIn(other);
     writeFileSync(join(other, 'note.txt'), 'someone else');
     git('add', '.');
     git('commit', '-qm', 'someone else');
+    state.repo.markPassed(git('rev-parse', 'HEAD').trim());
     git('push', '-q', 'origin', 'HEAD:main');
   };
   const published = await approve(await issue(change()), state.tools);

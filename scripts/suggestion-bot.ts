@@ -21,8 +21,8 @@ export interface Tools {
   data: string;
   gh: (...args: string[]) => string;
   git: (...args: string[]) => string;
-  /** Throws if the data is no longer valid */
-  validate: () => void;
+  /** The checks a pull request has to pass; throws if one fails */
+  check: () => void;
 }
 
 const isSuggestion = ({ issue }: Event) => !issue.pull_request && !!issue.body?.includes('### Change data');
@@ -52,8 +52,9 @@ export async function greet(event: Event, tools: Tools) {
     event,
     tools,
     [
-      'Thank you! Someone who helps run the map will look at this.',
-      `**Reviewers:** [see it on the map](https://${owner.toLowerCase()}.github.io/${name}/?review=${event.issue.number}). To publish it, comment \`approve\`. To turn it down, press **Close issue**.`,
+      'Thank you! Your suggestion is waiting for someone who helps run the map. Their answer will show up here.',
+      `**[Review this change](https://${owner.toLowerCase()}.github.io/${name}/?review=${event.issue.number})** to see it before and after.`,
+      'Maintainers: comment `approve` to publish it, or press **Close issue** to turn it down.',
       'This is what would be published:',
       quote(describe(change)),
     ].join('\n\n'),
@@ -73,6 +74,10 @@ function wasEdited(number: number, tools: Tools) {
   return !['', 'null'].includes(answer.trim());
 }
 
+/** Records that this commit passed, under the name branch protection requires: the job in ci.yml. */
+const markChecked = (sha: string, tools: Tools) =>
+  tools.gh('api', `repos/${tools.repo}/check-runs`, '-f', 'name=check', '-f', `head_sha=${sha}`, '-f', 'status=completed', '-f', 'conclusion=success');
+
 /** True if the data changed and the site needs publishing. */
 export async function approve(event: Event, tools: Tools) {
   const { issue, comment } = event;
@@ -90,13 +95,16 @@ export async function approve(event: Event, tools: Tools) {
   if (!change) return refuse(UNREADABLE);
 
   const title = describe(change).split('\n')[0];
+  // main only takes commits that passed the check, so the commit is put on a
+  // branch of its own, marked as checked, and then moved onto main
+  const branch = `suggestion/${issue.number}`;
   for (let attempt = 1; ; attempt++) {
     tools.git('fetch', 'origin', 'main');
     tools.git('reset', '--hard', 'origin/main');
     tools.git('clean', '-fd', '--', 'data');
     try {
       applySuggestion(tools.data, change);
-      tools.validate();
+      tools.check();
     } catch (error) {
       const why = (error as Error).message;
       console.error(why); // kept in the Actions log, not repeated on the issue
@@ -105,6 +113,8 @@ export async function approve(event: Event, tools: Tools) {
     tools.git('add', 'data');
     tools.git('commit', '-m', `Suggestion #${issue.number}: ${title}`, '-m', `Source: ${change.source}\nApproved by ${comment.user.login}`);
     try {
+      tools.git('push', '--force', 'origin', `HEAD:refs/heads/${branch}`);
+      markChecked(tools.git('rev-parse', 'HEAD').trim(), tools);
       tools.git('push', 'origin', 'HEAD:main');
       break;
     } catch (error) {
@@ -112,6 +122,7 @@ export async function approve(event: Event, tools: Tools) {
       if (attempt === 5) throw error;
     }
   }
+  tools.git('push', 'origin', '--delete', branch);
   say(event, tools, 'Approved. The map will update in a few minutes.');
   tools.gh('issue', 'close', String(issue.number), '--repo', tools.repo);
   return true;
@@ -125,7 +136,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     data: 'data',
     gh: run('gh'),
     git: run('git'),
-    validate: () => void execFileSync('node', ['scripts/validate-data.mjs'], { stdio: 'inherit' }),
+    // the same three steps as ci.yml
+    check: () => {
+      for (const script of ['validate', 'test', 'build']) execFileSync('npm', ['run', script], { stdio: 'inherit' });
+    },
   };
   if (process.env.GITHUB_EVENT_NAME === 'issues') await greet(event, tools);
   else if (await approve(event, tools)) appendFileSync(process.env.GITHUB_OUTPUT!, 'published=true\n');

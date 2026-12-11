@@ -17,10 +17,11 @@ the menu.
 
 ## Reviewing suggestions
 
-You need write access to this repository.
+Only maintainers can publish: people the owner has added to this repository with write access
+(Settings, then Collaborators). Anyone else who comments `approve` is told no.
 
 1. Open the suggestion under [Issues](https://github.com/iamemilio/histomaps/issues?q=is%3Aopen+label%3Asuggestion).
-2. Follow the link in the first comment to see it on the map, before and after. Check the source.
+2. Press **Review this change** in the first comment. It opens the map at that spot, with Before and After buttons for the card and the border. Check the source.
 3. To publish it, comment `approve`. To turn it down, press **Close issue**.
 
 Approving saves the change to `data/` and publishes the site within a few minutes. This publishes
@@ -29,7 +30,10 @@ after it was sent cannot be approved.
 
 ## Editing the files directly
 
-Pull requests work too, and are the only way to add a new year.
+Pull requests work too, and are the only way to add a new year. A pull request that changes `data/`
+gets the same **review this change** link as a suggestion.
+
+`main` only takes changes that have passed the checks, so every change goes through a pull request.
 
 ## Add or improve an empire
 

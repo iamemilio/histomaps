@@ -2,20 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Editor from './components/Editor';
 import FilterDrawer from './components/FilterDrawer';
 import { RealmCard, YearCard } from './components/MapCards';
-import ReviewPanel, { preview, reviewNumber, useSuggestion } from './components/Review';
+import ReviewPanel, { GAINED, LOST, reviewTarget, useReview } from './components/Review';
 import SearchBar from './components/SearchBar';
 import Timeline from './components/Timeline';
 import WorldMap, { type Focus } from './components/WorldMap';
-import { toPolygons, type Polygons } from './lib/change';
+import { toGeometry, toPolygons, type Polygons } from './lib/change';
 import type { Session } from './lib/draft';
 import { loadDraft } from './lib/storage';
 import { empires, formatYear, isPeople, matches, realmYears, useSnapshot, type Realm } from './lib/data';
 
-const reviewing = reviewNumber();
+const reviewing = reviewTarget();
 
 export default function App() {
-  const suggestion = useSuggestion(reviewing);
   const [showAfter, setShowAfter] = useState(true);
+  /** Which of the changes under review is on screen */
+  const [chosen, setChosen] = useState(0);
   const [year, setYear] = useState(100);
   const [selected, setSelected] = useState('');
   const [detail, setDetail] = useState('');
@@ -76,21 +77,43 @@ export default function App() {
       .sort((a, b) => (b.properties.area ?? 0) - (a.properties.area ?? 0))[0];
   };
 
-  const review = useMemo(() => preview(snapshot, suggestion.change), [snapshot, suggestion.change]);
-  const reviewed = showAfter ? review.after : review.before;
+  const review = useReview(reviewing, snapshot, setYear);
+  const item = review.items[chosen];
+  const side = showAfter ? 'after' : 'before';
+  /** The map being reviewed, in place of the one on the site */
+  const reviewed = useMemo(() => item?.maps && { year: item.year, borders: item.maps[side] }, [item, side]);
+
+  /** Gained and lost land, only those that exist */
+  const highlights = useMemo(
+    () =>
+      item?.changed &&
+      [
+        { shape: item.changed.added, color: GAINED },
+        { shape: item.changed.removed, color: LOST },
+      ].filter(({ shape }) => shape.length),
+    [item],
+  );
 
   useEffect(() => {
-    if (suggestion.change) setYear(suggestion.change.year);
-  }, [suggestion.change]);
+    if (item) setYear(item.year);
+  }, [item]);
 
-  // look at the shape under review, and mark it as chosen
+  // go to what changed, or to the whole realm when only its text did
+  const onMap = snapshot?.year === item?.year;
   useEffect(() => {
-    const shown = review.after ?? review.before;
-    if (shown) setFocus({ features: [shown], beside: true });
-  }, [review]);
+    if (!item) return;
+    const shown = item.after.length ? item.after : item.before;
+    const realm = shown.length ? shown : onMap ? snapshot!.borders.features.filter((f) => f.properties.name === item.name) : [];
+    if (!realm.length) return;
+    const moved = highlights?.map(({ shape }) => ({ ...realm[0], geometry: toGeometry(shape) }));
+    setFocus(moved?.length ? { features: moved, beside: true, maxZoom: 5 } : { features: realm, beside: true });
+    // not on every new snapshot, only once the right year has arrived
+  }, [item, highlights, onMap]);
+
+  // mark the realm under review as chosen
   useEffect(() => {
-    if (reviewing) setSelected(reviewed?.properties.name ?? '');
-  }, [reviewed]);
+    if (reviewing && item) setSelected(item[side][0]?.properties.name ?? item.name);
+  }, [item, side]);
 
   const editing = useMemo(
     () => session && { original: session.original, initial: session.draft?.shape ?? (session.original && toPolygons(session.original.geometry)), onShape: setShape, onNote: setNote },
@@ -134,9 +157,10 @@ export default function App() {
 
           <div className="border-base-300 rounded-box relative isolate min-h-48 flex-1 overflow-hidden border shadow-sm">
             <WorldMap
-              snapshot={reviewing && showAfter ? (review.snapshot ?? snapshot) : snapshot}
-              version={reviewing ? (showAfter && review.snapshot ? 'after' : 'before') : ''}
-              year={shownYear}
+              snapshot={reviewed ?? snapshot}
+              version={reviewing ? `${chosen} ${side}` : ''}
+              highlights={showAfter ? highlights : undefined}
+              year={reviewed?.year ?? shownYear}
               selected={selected}
               focus={focus}
               showDetail={showDetail}
@@ -160,9 +184,13 @@ export default function App() {
             <YearCard year={year} />
             {reviewing ? (
               <ReviewPanel
-                number={reviewing}
-                change={suggestion.change}
-                problem={suggestion.problem ?? review.problem}
+                target={reviewing}
+                review={review}
+                chosen={chosen}
+                onChoose={(index) => {
+                  setChosen(index);
+                  setShowAfter(true);
+                }}
                 showAfter={showAfter}
                 onShowAfter={setShowAfter}
               />

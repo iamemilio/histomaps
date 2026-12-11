@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { reportLink } from '../lib/report';
+import { mySuggestionsLink, reportLink } from '../lib/report';
 import { loadAppearance, setAppearance, type Appearance } from '../lib/theme';
 
 interface Props {
@@ -113,6 +113,9 @@ export default function FilterDrawer(props: Props) {
         )}
         <ThemeChoice />
         <div className="border-base-300 mt-auto flex flex-col gap-2 border-t pt-4">
+          <a className="btn btn-sm mb-2" href={mySuggestionsLink} target="_blank" rel="noopener noreferrer">
+            My suggestions
+          </a>
           <h2 className="font-semibold">Something wrong?</h2>
           <p className="text-base-content/80 text-[13px]">
             <span className="pointer-coarse:hidden">Right-click</span>

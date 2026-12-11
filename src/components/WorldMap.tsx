@@ -4,14 +4,16 @@ import { GeoJSON, MapContainer, Pane, Polyline, useMap, useMapEvents, ZoomContro
 import ContextMenu, { type Click } from './ContextMenu';
 import EditLayer from './EditLayer';
 import Labels from './Labels';
-import type { Polygons } from '../lib/change';
+import { toGeometry, type Polygons } from '../lib/change';
 import { colorFor, empires, formatYear, isOutOfDate, type Realm, type Snapshot } from '../lib/data';
 
 /** Shapes to fly to. A new object each time, so picking the same realm again works. */
 export interface Focus {
   features: Realm[];
-  /** A panel covers the right of the map, so aim left of it */
+  /** A panel covers part of the map, so aim clear of it: its right, or its bottom on a phone */
   beside?: boolean;
+  /** How close to go, for something small */
+  maxZoom?: number;
 }
 
 interface Props {
@@ -27,6 +29,8 @@ interface Props {
   editing?: { original?: Realm; initial?: Polygons; onShape: (shape?: Polygons) => void; onNote: (note: string) => void };
   /** Changes when the shapes of the same year do, so they are drawn again */
   version?: string;
+  /** Land gained and lost by the suggestion under review, drawn over the map */
+  highlights?: { shape: Polygons; color: string }[];
   onSelect: (name: string, realm: Realm) => void;
   onSelectDetail: (name: string) => void;
   /** Absent when suggestions cannot be started, such as while reviewing one */
@@ -63,8 +67,15 @@ function FocusOn({ focus }: { focus?: Focus }) {
   useEffect(() => {
     if (!focus?.features.length) return;
     const bounds = L.geoJSON(focus.features).getBounds();
-    const panel = focus.beside && map.getSize().x >= 640 ? 340 : 0;
-    map.flyToBounds(bounds, { maxZoom: 3, paddingTopLeft: [60, 60], paddingBottomRight: [60 + panel, 60], duration: 0.8 });
+    const { x, y } = map.getSize();
+    const wide = x >= 640;
+    const edge = wide ? 60 : 24;
+    map.flyToBounds(bounds, {
+      maxZoom: focus.maxZoom ?? 3,
+      paddingTopLeft: [edge, edge],
+      paddingBottomRight: [edge + (focus.beside && wide ? 340 : 0), edge + (focus.beside && !wide ? y * 0.55 : 0)],
+      duration: 0.8,
+    });
   }, [focus, map]);
   return null;
 }
@@ -77,7 +88,7 @@ function addTooltip(layer: L.Layer, name: string) {
   layer.bindTooltip(text, { sticky: true });
 }
 
-export default function WorldMap({ snapshot, year, selected, focus, showDetail, showNames, isMuted, editing, version = '', onSelect, onSelectDetail, onSuggest }: Props) {
+export default function WorldMap({ snapshot, year, selected, focus, showDetail, showNames, isMuted, editing, version = '', highlights, onSelect, onSelectDetail, onSuggest }: Props) {
   const [click, setClick] = useState<Click>();
   const closeMenu = useCallback(() => setClick(undefined), []);
   const menus = !!onSuggest && !editing;
@@ -178,6 +189,16 @@ export default function WorldMap({ snapshot, year, selected, focus, showDetail, 
             }}
           />
         )}
+        <Pane name="changes" style={{ zIndex: 450 }}>
+          {highlights?.map(({ shape, color }) => (
+            <GeoJSON
+              key={`${color} ${key}`}
+              data={{ type: 'Feature', properties: {}, geometry: toGeometry(shape) } as Realm}
+              interactive={false}
+              pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.6, dashArray: '5 3' }}
+            />
+          ))}
+        </Pane>
         {labelled && <Labels features={labelled} selected={selected} />}
         <FocusOn focus={focus} />
         {menus && <MapClicks onClick={setClick} />}

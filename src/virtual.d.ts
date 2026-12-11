@@ -12,4 +12,6 @@ declare module 'polylabel' {
 interface ImportMetaEnv {
   /** Stands in for GitHub's API when testing the review view */
   readonly VITE_GITHUB_API?: string;
+  /** The same for the files it serves */
+  readonly VITE_GITHUB_RAW?: string;
 }

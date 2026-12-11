@@ -18,7 +18,7 @@ import {
   type Realm,
 } from '../src/lib/change.ts';
 
-const features: Realm[] = JSON.parse(readFileSync(new URL('../data/borders/100.geojson', import.meta.url), 'utf8')).features;
+const features: Realm[] = JSON.parse(readFileSync(new URL('./fixtures/data/borders/100.geojson', import.meta.url), 'utf8')).features;
 const biggest = features.reduce(
   (best, f, i) => (JSON.stringify(f.geometry).length > JSON.stringify(features[best].geometry).length ? i : best),
   0,
