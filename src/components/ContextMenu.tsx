@@ -57,7 +57,7 @@ export default function ContextMenu({ click: { x, y, realm, name }, year, onSugg
         <button onClick={() => choose()}>Add a missing realm</button>
       </li>
       <li>
-        <a href={reportLink(`${name || 'Map'}, ${year}`)} target="_blank" rel="noopener noreferrer" onClick={onClose}>
+        <a href={reportLink(`${name || 'Map'}, ${year}`, 'Map menu')} target="_blank" rel="noopener noreferrer" onClick={onClose}>
           Report an issue
         </a>
       </li>

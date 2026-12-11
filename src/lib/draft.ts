@@ -1,10 +1,12 @@
 // What the contributor has typed and drawn, and the change that comes out of it.
-import { diffShape, fingerprint, toPolygons, type Change, type Empire, type Polygons, type Realm } from './change.ts';
+import { diffShape, fingerprint, toPolygons, type Change, type Empire, type Origin, type Polygons, type Realm } from './change.ts';
 import { sameOutline } from './geometry.ts';
 
 /** One suggestion in progress: a single realm on a single map. */
 export interface Session {
   year: number;
+  /** Where the editor was opened from */
+  from: Origin;
   /** The shape being edited and its place in the map file; absent for a new realm */
   original?: Realm;
   index?: number;

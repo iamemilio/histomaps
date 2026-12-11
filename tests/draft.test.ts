@@ -8,7 +8,7 @@ import { dataDir, indexOfRealm, readMap, square } from './helpers.ts';
 
 const index = indexOfRealm('Roman Empire');
 const original = readMap(dataDir, 100)[index];
-const session: Session = { year: 100, index, original };
+const session: Session = { from: 'Map menu', year: 100, index, original };
 const card: Empire = { name: 'Roman Empire', valid: [[-27, 476]], summary: 'Old words.', sources: ['A book'] };
 const shape = toPolygons(original.geometry);
 const fields = { ...startingFields(session, card), source: 'Tacitus, Annals' };
@@ -47,7 +47,7 @@ test('half-filled or backwards years are caught', () => {
 });
 
 test('a missing realm needs a border, then a name', () => {
-  const adding: Session = { year: 100 };
+  const adding: Session = { from: 'Map menu', year: 100 };
   const empty = { ...startingFields(adding), source: 'A book' };
   assert.match(build(adding, undefined, empty).missing!, /Draw the border/);
   assert.match(build(adding, undefined, empty, square()).missing!, /name/);

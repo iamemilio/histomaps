@@ -147,7 +147,7 @@ export default function FilterDrawer(props: Props) {
             <span className="hidden pointer-coarse:inline">Press and hold</span> to suggest edits or report issues in the app, or report general
             issues here.
           </p>
-          <a className="btn btn-sm" href={reportLink(props.reportAbout)} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn-sm" href={reportLink(props.reportAbout, 'Side menu')} target="_blank" rel="noopener noreferrer">
             Report an issue
           </a>
           <a className="btn btn-sm" href={mySuggestionsLink} target="_blank" rel="noopener noreferrer">

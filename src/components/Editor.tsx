@@ -54,7 +54,7 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
   useEffect(() => {
     let current = true;
     setLink(undefined);
-    if (packed) void issueLink(JSON.parse(packed)).then((made) => current && setLink(made));
+    if (packed) void issueLink(JSON.parse(packed), session.from).then((made) => current && setLink(made));
     return () => {
       current = false;
     };
@@ -218,7 +218,7 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
         )}
         {!missing && link?.paste && (
           <p className="text-xs" role="status">
-            This is a large change: Submit copies it, and you paste it into "Change data" on GitHub.
+            Too big to fill in for you: Submit copies it, and you paste it into "Change data" on GitHub.
           </p>
         )}
       </div>

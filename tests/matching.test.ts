@@ -23,7 +23,7 @@ const cards = new Map(
 function edit(realm: string, change: Partial<Fields>, after?: (before: ReturnType<typeof toPolygons>) => ReturnType<typeof toPolygons>): Change {
   const index = indexOfRealm(realm);
   const original = readMap(dataDir, 100)[index];
-  const session: Session = { year: 100, original, index };
+  const session: Session = { from: 'Map menu', year: 100, original, index };
   const card = cards.get(realm);
   const shape = toPolygons(original.geometry);
   const made = build(session, card, { ...startingFields(session, card), source: 'A book, page 1', ...change }, after ? after(shape) : shape);
@@ -100,7 +100,7 @@ for (const [label, waiting, mine, expected] of cases) {
 
 test('nothing is listed before anything is changed', () => {
   const index = indexOfRealm(rome);
-  const session: Session = { year: 100, original: readMap(dataDir, 100)[index], index };
+  const session: Session = { from: 'Map menu', year: 100, original: readMap(dataDir, 100)[index], index };
   const { draft } = build(session, cards.get(rome), startingFields(session, cards.get(rome)), toPolygons(session.original!.geometry));
   for (const waiting of [words, ruler, border, renamed, years]) assert.ok(!shown(draft, waiting));
 });

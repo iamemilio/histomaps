@@ -9,7 +9,7 @@ import ReviewPanel, { GAINED, LOST, reviewTarget, useReview } from './components
 import SearchBar from './components/SearchBar';
 import Timeline from './components/Timeline';
 import WorldMap, { type Focus } from './components/WorldMap';
-import { toGeometry, toPolygons, type Polygons } from './lib/change';
+import { toGeometry, toPolygons, type Origin, type Polygons } from './lib/change';
 import type { Session } from './lib/draft';
 import { loadDraft } from './lib/storage';
 import { sideBySide } from './lib/compare';
@@ -63,9 +63,9 @@ export default function App() {
     setDetail('');
   };
 
-  const suggest = (original?: Realm) => {
+  const suggest = (from: Origin, original?: Realm) => {
     if (!snapshot || snapshot.year !== year) return;
-    const next: Session = { year, original, index: original && snapshot.borders.features.indexOf(original) };
+    const next: Session = { year, from, original, index: original && snapshot.borders.features.indexOf(original) };
     next.draft = loadDraft(next);
     setShape(next.draft?.shape ?? (original && toPolygons(original.geometry)));
     setSession(next);
@@ -215,7 +215,7 @@ export default function App() {
                   ? undefined
                   : (realm) => {
                       select(realm?.properties.name ?? '', realm);
-                      suggest(realm);
+                      suggest('Map menu', realm);
                     }
               }
               onSelect={select}
@@ -265,7 +265,7 @@ export default function App() {
                 selected={selected}
                 detail={detail}
                 onClose={() => select('')}
-                onSuggest={() => suggest(shapeOf(selected))}
+                onSuggest={() => suggest('Realm card', shapeOf(selected))}
                 note={noteFor(sent, selected, shownYear)}
               />
             )}
