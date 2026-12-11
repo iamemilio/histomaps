@@ -1,34 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dragged, slide, stopWidth } from '../src/lib/track.ts';
+import { nearest, reveal } from '../src/lib/track.ts';
 
 const count = 35;
+const stop = 64;
+const view = 640;
 
-test('on a phone, stops stay big enough to press and the track runs off screen', () => {
-  const stop = stopWidth(270, count);
-  assert.equal(stop, 52);
-  assert.ok(stop * count > 270);
+test('the wheel rests on whichever year is closest to the needle, and stops at the ends', () => {
+  assert.equal(nearest(0, 72, count), 0);
+  assert.equal(nearest(72 * 5 + 30, 72, count), 5);
+  assert.equal(nearest(72 * 5 + 40, 72, count), 6);
+  assert.equal(nearest(-80, 72, count), 0);
+  assert.equal(nearest(72 * 99, 72, count), count - 1);
 });
 
-test('on a very wide screen every stop fits and nothing slides', () => {
-  const stop = stopWidth(3000, count);
-  assert.equal(stop * count, 3000);
-  assert.equal(slide(count - 1, stop, count, 3000), 0);
+test('the strip stays put for a year already in sight, so a click does not move it away', () => {
+  assert.equal(reveal(5, stop, count, view, 0), undefined);
 });
 
-test('the marker travels to the middle, stays there, then travels to the end', () => {
-  const view = 270;
-  const stop = stopWidth(view, count);
-  const marker = (index: number) => (index + 0.5) * stop - slide(index, stop, count, view);
-  assert.equal(marker(0), stop / 2);
-  assert.equal(marker(1), stop * 1.5);
-  for (const index of [3, 17, 31]) assert.equal(marker(index), view / 2);
-  assert.equal(marker(count - 1), view - stop / 2);
+test('a year out of sight, or at the very edge, is brought to the middle', () => {
+  assert.equal(reveal(20, stop, count, view, 0), 20 * stop + stop / 2 - view / 2);
+  assert.equal(reveal(9, stop, count, view, 0), 9 * stop + stop / 2 - view / 2);
 });
 
-test('dragging moves one stop per stop width, and stops at the ends', () => {
-  assert.equal(dragged(5, 104, 52, count), 7);
-  assert.equal(dragged(5, -20, 52, count), 5);
-  assert.equal(dragged(5, -5000, 52, count), 0);
-  assert.equal(dragged(5, 5000, 52, count), count - 1);
+test('the strip never scrolls past either end', () => {
+  assert.equal(reveal(0, stop, count, view, 500), 0);
+  assert.equal(reveal(count - 1, stop, count, view, 0), count * stop - view);
 });

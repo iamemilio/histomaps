@@ -158,7 +158,7 @@ export default function App() {
           <div className="border-base-300 rounded-box relative isolate min-h-48 flex-1 overflow-hidden border shadow-sm">
             <WorldMap
               snapshot={reviewed ?? snapshot}
-              version={reviewing ? `${chosen} ${side}` : ''}
+              version={item ? `${chosen} ${side}` : ''}
               highlights={showAfter ? highlights : undefined}
               year={reviewed?.year ?? shownYear}
               selected={selected}
@@ -222,7 +222,7 @@ export default function App() {
           {/* hidden while editing, so the map cannot change year underneath a suggestion */}
           {!session && !reviewing && (
             <div className="card bg-base-100 gap-2 p-3 shadow-sm">
-              <Timeline year={year} onChange={setYear} />
+              <Timeline year={year} onChange={setYear} ready={snapshot?.year === year || !!error} />
               <SearchBar query={query} borders={snapshot?.borders} year={year} onQuery={setQuery} onPick={pick} />
             </div>
           )}

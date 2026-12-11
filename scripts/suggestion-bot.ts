@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { changeInIssue, decode, describe, STALE, WATER, type Change } from '../src/lib/change.ts';
+import { changeInIssue, decode, describe, PUBLISHED, STALE, WATER, type Change } from '../src/lib/change.ts';
 import { applySuggestion } from './apply-suggestion.ts';
 
 export interface Event {
@@ -122,9 +122,23 @@ export async function approve(event: Event, tools: Tools) {
       if (attempt === 5) throw error;
     }
   }
-  tools.git('push', 'origin', '--delete', branch);
-  say(event, tools, 'Approved. The map will update in a few minutes.');
-  tools.gh('issue', 'close', String(issue.number), '--repo', tools.repo);
+  // the change is on main now, so nothing below may stop the site being updated
+  for (const tidy of [
+    () => tools.git('push', 'origin', '--delete', branch),
+    // how the review screen knows there is nothing left to compare
+    () => {
+      tools.gh('label', 'create', PUBLISHED, '--repo', tools.repo, '--force', '--color', '0e8a16', '--description', 'On the map');
+      tools.gh('issue', 'edit', String(issue.number), '--repo', tools.repo, '--add-label', PUBLISHED);
+    },
+    () => say(event, tools, 'Approved. The map will update in a few minutes.'),
+    () => tools.gh('issue', 'close', String(issue.number), '--repo', tools.repo),
+  ]) {
+    try {
+      tidy();
+    } catch (error) {
+      console.error((error as Error).message);
+    }
+  }
   return true;
 }
 

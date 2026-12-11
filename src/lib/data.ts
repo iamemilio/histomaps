@@ -96,8 +96,9 @@ export interface Snapshot {
 
 /** Fetches the snapshot after this one ahead of time, so playback does not stall. */
 function preloadAfter(year: number) {
-  const next = years[years.indexOf(year) + 1];
-  if (next !== undefined) load(borderFiles.get(next)!).catch(() => {});
+  // after the last comes the first, as playback goes round
+  const next = years[(years.indexOf(year) + 1) % years.length];
+  load(borderFiles.get(next)!).catch(() => {});
 }
 
 /** Keeps returning the previous snapshot until the next one has arrived. */

@@ -160,3 +160,30 @@ test('pull requests and ordinary issues are left alone', async () => {
   await greet({ ...event, issue: { ...event.issue, body: 'The map is broken' } }, tools);
   assert.deepEqual(comments, []);
 });
+
+test('a published suggestion is labelled, so the review screen knows', async () => {
+  const { tools } = setup();
+  const calls: string[] = [];
+  const { gh } = tools;
+  tools.gh = (...args) => (calls.push(args.join(' ')), gh(...args));
+  await approve(await issue(change()), tools);
+  assert.ok(calls.some((call) => call.startsWith('issue edit 7 ') && call.endsWith('--add-label published')));
+});
+
+for (const [what, program, matches] of [
+  ['removing the branch', 'git', (args: string[]) => args.includes('--delete')],
+  ['labelling the suggestion', 'gh', (args: string[]) => args[0] === 'label'],
+  ['commenting', 'gh', (args: string[]) => args[1] === 'comment'],
+  ['closing the issue', 'gh', (args: string[]) => args[1] === 'close'],
+] as const) {
+  test(`the site is still updated when ${what} fails after publishing`, async () => {
+    const { tools, log } = setup();
+    const real = tools[program];
+    tools[program] = (...args) => {
+      if (matches(args)) throw new Error(`${what} failed`);
+      return real(...args);
+    };
+    assert.equal(await approve(await issue(change()), tools), true);
+    assert.match(log(), /^Suggestion #7/);
+  });
+}
