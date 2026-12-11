@@ -17,3 +17,8 @@ body:
     attributes:
       label: Where on the map?
       description: The realm and year, if it is about one
+  - type: input
+    id: from
+    attributes:
+      label: Opened from
+      description: Filled in by the map. Leave it as it is.

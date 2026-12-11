@@ -6,13 +6,14 @@
 // programs as an argument, never through a shell.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { changeInIssue, decode, describe, headline, APPROVED, STALE, WATER, type Change } from '../src/lib/change.ts';
-import { about, isSame, overlaps, readSuggestions, statusOf, type Listed } from '../src/lib/suggestions.ts';
+import { changeInIssue, decode, describe, formatYear, headline, APPROVED, STALE, WATER, type Change } from '../src/lib/change.ts';
+import { explain, isSame, rank, readSuggestions, MOST_SHOWN, statusOf, type Listed } from '../src/lib/suggestions.ts';
 import { applySuggestion } from './apply-suggestion.ts';
 
 export interface Event {
-  issue: { number: number; body: string | null; state: string; pull_request?: unknown };
+  issue: { number: number; title?: string; body: string | null; state: string; pull_request?: unknown };
   comment?: { body: string; user: { login: string } };
 }
 
@@ -27,7 +28,8 @@ export interface Tools {
   check: () => void;
 }
 
-const isSuggestion = ({ issue }: Event) => !issue.pull_request && !!issue.body?.includes('### Change data');
+// the title alone is enough, so that one which skipped the form is still answered
+const isSuggestion = ({ issue }: Event) => !issue.pull_request && (!!issue.title?.startsWith('Suggestion:') || !!issue.body?.includes('### Change data'));
 
 const say = (event: Event, tools: Tools, text: string) =>
   tools.gh('issue', 'comment', String(event.issue.number), '--repo', tools.repo, '--body', text);
@@ -35,7 +37,7 @@ const say = (event: Event, tools: Tools, text: string) =>
 /** So nothing a contributor typed becomes formatting, HTML or a mention in what the bot says. */
 const plain = (value: string) => value.replace(/[\\`*[\]<>|~]/g, '\\$&').replace(/@/g, '@\u200b');
 
-const UNREADABLE = 'The change data in this suggestion could not be read, so it cannot be approved. Please send it again from the map.';
+const UNREADABLE = 'This suggestion is not in the right format, so it cannot be used. Please send it again from the map, in a web browser.';
 
 async function read(event: Event): Promise<Change | undefined> {
   try {
@@ -60,10 +62,23 @@ async function earlierThan(number: number, tools: Tools): Promise<Listed[]> {
   }
 }
 
+/** Whether the map already has a realm called this. */
+function isOnMap({ year, name }: Change, tools: Tools) {
+  try {
+    const map: { features: { properties: { name: string } }[] } = JSON.parse(readFileSync(join(tools.data, 'borders', `${year}.geojson`), 'utf8'));
+    return map.features.some(({ properties }) => properties.name.toLowerCase() === name.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export async function greet(event: Event, tools: Tools) {
   if (!isSuggestion(event)) return;
   const change = await read(event);
-  if (!change) return void say(event, tools, UNREADABLE);
+  if (!change) {
+    say(event, tools, UNREADABLE);
+    return void tools.gh('issue', 'close', String(event.issue.number), '--repo', tools.repo, '--reason', 'not planned');
+  }
 
   const earlier = await earlierThan(event.issue.number, tools);
   const repeat = earlier.find((each) => isSame(each.change, change));
@@ -71,7 +86,13 @@ export async function greet(event: Event, tools: Tools) {
     say(event, tools, `This is the same suggestion as #${repeat.number}, so this copy is closed. Follow that one for the answer. If it is not a repeat, someone who helps run the map can reopen this.`);
     return void tools.gh('issue', 'close', String(event.issue.number), '--repo', tools.repo, '--reason', 'not planned');
   }
-  const others = earlier.filter((each) => each.status === 'open' && overlaps(about(change), each.change)).map((each) => `#${each.number}`);
+  const ranked = rank(change, earlier.filter((each) => each.status === 'open'));
+  const others = ranked.slice(0, MOST_SHOWN).map(({ number, found }) => `- #${number} ${explain(found)}`);
+  if (ranked.length > MOST_SHOWN) others.push(`- and ${ranked.length - MOST_SHOWN} more under Issues`);
+  const notes = [
+    others.length && `Maintainers, also waiting:\n${others.join('\n')}`,
+    !change.target && isOnMap(change, tools) && `Maintainers: there is already a realm of this name on the ${formatYear(change.year)} map.`,
+  ];
 
   const [owner, name] = tools.repo.split('/');
   say(
@@ -81,7 +102,7 @@ export async function greet(event: Event, tools: Tools) {
       'Thank you! Your suggestion is waiting for someone who helps run the map. Their answer will show up here.',
       `**[Review this change](https://${owner.toLowerCase()}.github.io/${name}/?review=${event.issue.number})** to see it before and after.`,
       'Maintainers: comment `approve` to add it to the next weekly release, or press **Close issue** to turn it down.',
-      others.length && `Maintainers: also waiting for this realm: ${others.join(', ')}. Compare them before approving.`,
+      ...notes,
       'This is what would change:',
       describe(change, plain),
     ]

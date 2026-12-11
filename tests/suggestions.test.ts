@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyToCard, describe, issueLink } from '../src/lib/change.ts';
-import { about, citation, isSame, overlaps, readSuggestions, settle, statusOf, type Issue, type Sent } from '../src/lib/suggestions.ts';
+import { listSuggestions } from '../src/lib/github.ts';
+import { citation, isSame, readSuggestions, settle, statusOf, type Issue, type Sent } from '../src/lib/suggestions.ts';
 import { editOf, indexOfRealm } from './helpers.ts';
 
 const rome = indexOfRealm('Roman Empire');
@@ -28,18 +29,6 @@ test('only the very same suggestion counts as a repeat', () => {
   assert.ok(!isSame(edit, { ...edit, summary: 'Rome!' }));
 });
 
-test('suggestions about one realm on one map overlap', () => {
-  assert.ok(overlaps(about(edit), editOf(rome, { partOf: 'Someone' })));
-  assert.ok(!overlaps(about(edit), editOf(han, { summary: 'Han.' })));
-});
-
-test('on another map they only overlap if both change the card all maps share', () => {
-  const elsewhere = { ...edit, year: 200 };
-  assert.ok(overlaps(about(edit), elsewhere));
-  assert.ok(!overlaps(about(edit), { ...elsewhere, summary: undefined }));
-  assert.ok(!overlaps({ ...about(edit), card: false }, elsewhere));
-});
-
 test('the citation is the line publishing adds to the card', () => {
   assert.deepEqual(applyToCard(undefined, edit).sources, [citation(edit)]);
 });
@@ -64,6 +53,28 @@ test('the issue reads as bold keys with plain values', () => {
 });
 
 test('the title names the realm, not the year of the map', async () => {
-  const { url } = await issueLink(edit);
-  assert.equal(new URL(url).searchParams.get('title'), 'Suggestion: Roman Empire');
+  const { url } = await issueLink(edit, 'Map menu');
+  assert.equal(new URL(url!).searchParams.get('title'), 'Suggestion: Roman Empire');
+});
+
+test('a closed suggestion counts as turned down only if someone running the map closed it', async (t) => {
+  const answer = (number: number, closer: string, extra: object = {}) => ({
+    number, state: 'closed', body: '', labels: [], user: { login: 'visitor' }, closed_by: { login: closer }, author_association: 'NONE', ...extra,
+  });
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json([
+      answer(1, 'maintainer'),
+      answer(2, 'visitor'),
+      answer(3, 'github-actions[bot]', { state_reason: 'not_planned' }),
+      answer(4, 'maintainer', { state_reason: 'duplicate' }),
+      answer(5, 'owner', { user: { login: 'owner' }, author_association: 'OWNER' }),
+      answer(6, 'maintainer', { labels: [{ name: 'approved' }] }),
+      { ...answer(7, 'maintainer'), state: 'open', closed_by: null },
+      { ...answer(8, 'maintainer'), pull_request: {} },
+    ]),
+  );
+  assert.deepEqual(
+    (await listSuggestions()).map(({ number, status, rejected }) => [number, status, rejected]),
+    [[1, 'closed', true], [2, 'closed', false], [3, 'closed', false], [4, 'closed', false], [5, 'closed', true], [6, 'approved', undefined], [7, 'open', undefined]],
+  );
 });

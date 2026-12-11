@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   suggestion:
-    if: ${{ !github.event.issue.pull_request && contains(github.event.issue.body, '### Change data') && (github.event_name == 'issues' || startsWith(github.event.comment.body, 'approve')) }}
+    if: ${{ !github.event.issue.pull_request && (contains(github.event.issue.body, '### Change data') || startsWith(github.event.issue.title, 'Suggestion:')) && (github.event_name == 'issues' || startsWith(github.event.comment.body, 'approve')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

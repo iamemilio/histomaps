@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatYear, issueLink, type Empire, type Polygons } from '../lib/change';
-import { build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
+import { borderChange, build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
 import { listSuggestions } from '../lib/github';
 import { draftKey, saveDraft } from '../lib/storage';
-import { isSame, overlaps, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
+import { isSame, isWaiting, likelyRepeats, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
+import Matches, { ConfirmSend, type Ranked } from './Matches';
 import { isLive, issueLinkTo, openGitHub } from './Pending';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -20,6 +21,13 @@ interface Props {
   session: Session;
   card?: Empire;
   shape?: Polygons;
+  /** The number of the suggestion being compared on the map */
+  compared?: number;
+  /** Whether its border is on the map */
+  shown: boolean;
+  onCompare: (other?: Ranked) => void;
+  /** The names already on this map */
+  onMap: string[];
   /** From the map: what happened to the last shape drawn or dragged */
   note?: string;
   onClose: () => void;
@@ -27,13 +35,17 @@ interface Props {
   onSent: (record: Sent) => void;
 }
 
-export default function Editor({ session, card, shape, note, onClose, onSent }: Props) {
+export default function Editor({ session, card, shape, onMap, compared, shown, onCompare, note, onClose, onSent }: Props) {
   const [fields, setFields] = useState(() => session.draft?.fields ?? startingFields(session, card));
   const [link, setLink] = useState<Awaited<ReturnType<typeof issueLink>>>();
-  const [others, setOthers] = useState<Listed[]>([]);
+  /** What others have sent; absent until GitHub has answered */
+  const [others, setOthers] = useState<Listed[]>();
+  const [unchecked, setUnchecked] = useState(false);
   /** Submit was pressed too early, so say what is still needed */
   const [asked, setAsked] = useState(false);
-  const { change, missing } = build(session, card, fields, shape);
+  // worked out when the border moves, not at every key press
+  const border = useMemo(() => borderChange(session, shape), [session, shape]);
+  const { draft, change, missing } = build(session, card, fields, shape, border);
   const packed = change && JSON.stringify(change);
   const set = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
   const setRow = (i: number, next: Partial<Years>) => set({ years: fields.years.map((row, j) => (j === i ? { ...row, ...next } : row)) });
@@ -42,7 +54,7 @@ export default function Editor({ session, card, shape, note, onClose, onSent }: 
   useEffect(() => {
     let current = true;
     setLink(undefined);
-    if (packed) void issueLink(JSON.parse(packed)).then((made) => current && setLink(made));
+    if (packed) void issueLink(JSON.parse(packed), session.from).then((made) => current && setLink(made));
     return () => {
       current = false;
     };
@@ -52,23 +64,40 @@ export default function Editor({ session, card, shape, note, onClose, onSent }: 
   useEffect(() => {
     listSuggestions()
       .then(readSuggestions)
-      .then(setOthers, () => {});
+      .then(setOthers, () => setUnchecked(true));
   }, []);
 
   const name = session.original ? session.original.properties.name : fields.name.trim();
-  // turned down, or already on the map, is no longer in the way
-  const current = others.filter(({ status, change }) => status === 'open' || (status === 'approved' && !isLive(change)));
-  const waiting = session.original || name ? current.filter((each) => overlaps({ year: session.year, name, index: session.index, card: true }, each.change)) : [];
-  const repeat = change && current.find((each) => isSame(each.change, change));
+  const checking = !others && !unchecked;
+  const matches: Ranked[] = likelyRepeats(draft, others ?? [], isLive);
+  const taken = !session.original && !!draft.name && onMap.some((other) => other.toLowerCase() === draft.name.toLowerCase());
+  // one turned down can be sent again, say with a better source
+  const repeat = change && others?.find((each) => isWaiting(each, isLive) && isSame(each.change, change));
+  const [confirming, setConfirming] = useState(false);
+  // editing can push the one being compared out of the top few
+  const lost = compared !== undefined && !matches.some(({ number }) => number === compared);
+  useEffect(() => {
+    if (lost) onCompare(undefined);
+  }, [lost]);
 
   const submit = () => {
-    const record = change && link && { data: link.data, url: link.url, paste: link.paste, name: change.name, year: change.year, draft: draftKey(session) };
+    const record = change && link?.url && { data: link.data, url: link.url, name: change.name, year: change.year, draft: draftKey(session) };
     if (!record) return;
     saveDraft(session, { fields, shape });
-    if (record.paste) void navigator.clipboard.writeText(record.paste).catch(() => {});
     // closed a moment later: the browser will not follow a link that is already gone
     setTimeout(() => onSent(record));
   };
+
+  const sendLink = (label: string) => (
+    <a className="btn btn-primary btn-sm" href={link!.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+      submit();
+      openGitHub(event);
+    }}>
+      {label}
+    </a>
+  );
+  const tooBig = !!link && !link.url;
+  const ready = !!link?.url && !missing && !repeat && !checking;
 
   return (
     <aside aria-label="Suggest a change" className="card bg-base-100 absolute inset-x-2 bottom-2 z-[1002] max-h-[55%] shadow-xl sm:inset-x-auto sm:top-3 sm:right-3 sm:bottom-3 sm:max-h-none sm:w-80">
@@ -82,16 +111,11 @@ export default function Editor({ session, card, shape, note, onClose, onSent }: 
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-sm">
-        {waiting.length > 0 && (
-          <div role="status" className="bg-warning text-warning-content rounded-box p-2 text-xs">
-            <p className="font-semibold">Already suggested for {name || 'this area'}:</p>
-            {waiting.slice(0, 5).map((each) => (
-              <a key={each.number} className="link block" href={each.status === 'open' ? `?review=${each.number}` : issueLinkTo(each.number)} target="_blank" rel="noopener noreferrer">
-                See #{each.number}
-                {each.status === 'approved' ? ' (approved, goes live Sunday)' : ' (waiting for review)'}
-              </a>
-            ))}
-          </div>
+        <Matches name={name} matches={matches} mine={draft} compared={compared} shown={shown} onCompare={onCompare} />
+        {taken && (
+          <p role="status" className="bg-warning text-warning-content rounded-box p-2 text-xs">
+            {draft.name} is already on this map. If it is the same realm, cancel and edit that one.
+          </p>
         )}
         <p className="bg-base-200 rounded-box p-2 text-xs">
           {session.original
@@ -160,27 +184,39 @@ export default function Editor({ session, card, shape, note, onClose, onSent }: 
           <a className="btn btn-sm" href={issueLinkTo(repeat.number)} target="_blank" rel="noopener noreferrer">
             Already sent: see #{repeat.number}
           </a>
-        ) : link && !missing ? (
-          <a className="btn btn-primary btn-sm" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
-            // copying comes first: it is refused once the new window has the focus
-            submit();
-            openGitHub(event);
-          }}>
-            Submit
-          </a>
+        ) : checking && !missing ? (
+          <button className="btn btn-sm" disabled>
+            Checking for repeats…
+          </button>
+        ) : ready ? (
+          matches.length || taken ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
+              Submit
+            </button>
+          ) : (
+            sendLink('Submit')
+          )
         ) : (
           <button className="btn btn-primary btn-sm" onClick={() => setAsked(true)}>
             Submit
           </button>
+        )}
+        {confirming && ready && (
+          <ConfirmSend matches={matches} taken={taken ? draft.name : undefined} onCompare={onCompare} onClose={() => setConfirming(false)} send={sendLink('Yes, send mine')} />
         )}
         {asked && missing && (
           <p className="text-xs" role="alert">
             {missing}
           </p>
         )}
-        {!missing && link?.paste && (
+        {unchecked && !missing && (
           <p className="text-xs" role="status">
-            This is a large change: Submit copies it, and you paste it into "Change data" on GitHub.
+            Couldn't check what others have sent, so yours may repeat one.
+          </p>
+        )}
+        {!missing && tooBig && (
+          <p className="text-xs" role="alert">
+            This border is too big to send. Make a smaller change.
           </p>
         )}
       </div>

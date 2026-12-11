@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { applyToMap, changeInIssue, decode, formatYear, REPO, toPolygons, type Change } from '../lib/change';
+import { applyToMap, changeInIssue, checkCard, decode, formatYear, REPO, toPolygons, type Change } from '../lib/change';
 import { cardRows, compareData, readFeatures, type DataFile, type Entry, type Row } from '../lib/compare';
 import { empires, realmYears, years, type RealmCollection, type Snapshot } from '../lib/data';
 import { changedAreas } from '../lib/geometry';
@@ -51,6 +51,7 @@ const explain = (error: Error) => {
 /** The one item of a suggestion, once its map has loaded. */
 function suggestionItem(change: Change, snapshot: Snapshot): Item {
   const { feature, index } = applyToMap(snapshot.borders.features, change);
+  checkCard(empires.get(change.target?.name ?? change.name), change);
   const features = [...snapshot.borders.features];
   const before = index === undefined ? undefined : features[index];
   features.splice(index ?? features.length, index === undefined ? 0 : 1, feature);

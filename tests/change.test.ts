@@ -1,3 +1,4 @@
+import { reportLink } from '../src/lib/report.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -67,9 +68,8 @@ test('only the points that changed are sent', () => {
 });
 
 test('a small edit to the largest shape fits in a link', async () => {
-  const { url, paste } = await issueLink(edit(tweaked()));
-  assert.equal(paste, undefined);
-  assert.ok(url.length < 7500);
+  const { url } = await issueLink(edit(tweaked()), 'Map menu');
+  assert.ok(url!.length < 7500);
 });
 
 test('an unchanged border sends nothing', () => {
@@ -108,13 +108,13 @@ test('change data is read from an issue made by the form', () => {
   assert.equal(changeInIssue('### What changed\n\nx\n\n### Change data\n\n```text\n{"a":1}\n```\n'), '{"a":1}');
 });
 
-test('a large change is packed, and one too long for a link is pasted instead', async () => {
+test('a change too big for a link cannot be sent, so nothing is ever pasted', async () => {
   const ring: Point[] = Array.from({ length: 3000 }, (_, i) => [Math.round(Math.sin(i * 12.9) * 17000) / 100, Math.round(Math.cos(i * 78.2) * 8000) / 100]);
   const change: Change = { v: 1, year: 100, name: 'Big', partOf: '', shape: { polygons: [[[...ring, ring[0]]]] }, source: 'A book', credit: '' };
-  const { url, paste } = await issueLink(change);
-  assert.ok(url.length < 7500);
-  assert.ok(paste!.startsWith('z:'));
-  assert.deepEqual(await decode(paste!), change);
+  const { url, data } = await issueLink(change, 'Map menu');
+  assert.equal(url, undefined);
+  assert.ok(data.startsWith('z:'));
+  assert.deepEqual(await decode(data), change);
 });
 
 test('packed data that unpacks to something enormous is refused', async () => {
@@ -129,4 +129,12 @@ test('a piece split off is sent on its own, not the whole realm', () => {
   const change = edit([...copy(before), island]);
   assert.deepEqual(change.shape, { splices: [], add: [island] });
   assert.ok(JSON.stringify(change).length < 400);
+});
+
+test('a suggestion and a report both say which part of the app they came from', async () => {
+  const { url } = await issueLink(edit(tweaked()), 'Realm card');
+  assert.match(new URL(url!).searchParams.get('what')!, /^\*\*Sent from:\*\* Realm card$/m);
+  const report = new URL(reportLink('Han, 100 CE', 'Side menu')).searchParams;
+  assert.equal(report.get('from'), 'Side menu');
+  assert.equal(report.get('where'), 'Han, 100 CE');
 });

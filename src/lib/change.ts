@@ -60,6 +60,13 @@ export const changeSchema = z.strictObject({
   target: z.strictObject({ index: z.number().int().min(0), name: line(120), hash: z.string().max(16) }).optional(),
   name: line(120).min(1),
   partOf: line(120),
+  /**
+   * For an edit, what the text it changes said before, so approving it cannot undo
+   * a change it never saw. Absent on suggestions sent before this was recorded.
+   */
+  was: z
+    .strictObject({ partOf: z.string().max(500).optional(), summary: z.string().max(2000).optional(), valid: z.array(z.tuple([year, year])).max(50).optional() })
+    .optional(),
   /** Only present if the border changed */
   shape: z.union([z.strictObject({ splices: z.array(splice).max(2000), add: polygons.optional() }), z.strictObject({ polygons })]).optional(),
   summary: prose(600).optional(),
@@ -182,7 +189,7 @@ export const WATER = 'This shape takes in open water, which a realm cannot own.'
 
 /** The edited feature, and where it goes. `index` is undefined for a new realm. */
 export function applyToMap(features: Realm[], change: Change): { feature: Realm; index?: number } {
-  const { target, name, partOf } = change;
+  const { target, name, partOf, was } = change;
   if (!target) {
     if (!change.shape || !('polygons' in change.shape)) throw new Error('A new realm needs a drawn border.');
     checkLand(features, change.shape.polygons);
@@ -191,9 +198,14 @@ export function applyToMap(features: Realm[], change: Change): { feature: Realm;
   }
 
   const old = features[target.index];
-  if (!old || old.properties.name !== target.name || fingerprint(toPolygons(old.geometry)) !== target.hash) throw new Error(STALE);
-  const properties: RealmProperties = { ...old.properties, name, partOf };
-  if (!partOf) delete properties.partOf;
+  if (!old || old.properties.name !== target.name) throw new Error(STALE);
+  // a redrawn border only fits the outline it was drawn from; an edit to the text does not care
+  if ((change.shape || !was) && fingerprint(toPolygons(old.geometry)) !== target.hash) throw new Error(STALE);
+  if (was?.partOf !== undefined && (old.properties.partOf ?? '') !== was.partOf) throw new Error(STALE);
+  // only what was changed is written, so it cannot undo a change approved before it
+  const holder = was && was.partOf === undefined ? old.properties.partOf : partOf;
+  const properties: RealmProperties = { ...old.properties, name, partOf: holder };
+  if (!holder) delete properties.partOf;
   // the old label position may no longer be on the shape
   if (change.shape) delete properties.label;
   let geometry = old.geometry;
@@ -206,6 +218,12 @@ export function applyToMap(features: Realm[], change: Change): { feature: Realm;
 }
 
 /** The realm's card after the edit. */
+/** Refuses a card edit whose starting text has since been changed by someone else. */
+export function checkCard(old: Empire | undefined, { was }: Change) {
+  if (was?.summary !== undefined && (old?.summary ?? '') !== was.summary) throw new Error(STALE);
+  if (was?.valid && JSON.stringify(old?.valid ?? []) !== JSON.stringify(was.valid)) throw new Error(STALE);
+}
+
 export function applyToCard(old: Empire | undefined, { year, name, summary, valid, source, credit }: Change): Empire {
   const cited = `${source} (${formatYear(year)} map${credit ? `, added by ${credit}` : ''})`;
   const next: Empire = { ...old, name, sources: [...new Set([...(old?.sources ?? []), cited])] };
@@ -256,13 +274,14 @@ export const headline = ({ target, name, year }: Change) =>
 
 /** The change as "key: value" lines of Markdown, for its issue and the comment on it. */
 export function describe(change: Change, clean: (value: string) => string = (value) => value) {
-  const { target, name, year, shape, partOf, valid, summary, source, credit } = change;
+  const { target, was, name, year, shape, partOf, valid, summary, source, credit } = change;
+  const holderChanged = !!target && was?.partOf !== undefined;
   const lines: [string, string | false | undefined][] = [
     [target ? 'Edit' : 'New realm', target ? target.name || 'an unnamed area' : name],
     ['Map', formatYear(year)],
     ['New name', !!target && name !== target.name && name],
     ['Border', shape && (target ? 'changed' : 'drawn')],
-    ['Ruled by', partOf],
+    ['Ruled by', holderChanged ? partOf || 'removed' : !(target && was) && partOf],
     ['Existed', valid && (valid.map(([from, to]) => `${formatYear(from)} to ${formatYear(to)}`).join(', ') || 'removed')],
     ['Description', summary !== undefined && (summary || 'removed')],
     ['Source', source],
@@ -273,19 +292,21 @@ export function describe(change: Change, clean: (value: string) => string = (val
     .join('\n');
 }
 
+/** The part of the app an issue was opened from, written on it. */
+export type Origin = 'Realm card' | 'Map menu' | 'Side menu';
+
 /**
- * The GitHub page that opens with the suggestion filled in. If it is too long
- * for a link, `paste` holds what the contributor has to paste instead. `data` is
- * the packed change, which the issue can be recognised by.
+ * The GitHub page that opens with the suggestion filled in. A change too big to
+ * fill in that way gets no `url` and cannot be sent. `data` is the packed change,
+ * which the issue can be recognised by.
  */
-export async function issueLink(change: Change): Promise<{ url: string; data: string; paste?: string }> {
+export async function issueLink(change: Change, from: Origin): Promise<{ url?: string; data: string }> {
   const data = await encode(change);
   const fields = {
     template: 'suggestion.yml',
     title: `Suggestion: ${change.name}`,
-    what: describe(change),
+    what: `${describe(change)}\n**Sent from:** ${from}`,
   };
-  const link = (extra: Record<string, string>) => `https://github.com/${REPO}/issues/new?${new URLSearchParams({ ...fields, ...extra })}`;
-  const url = link({ data });
-  return url.length <= LINK_LIMIT ? { url, data } : { url: link({}), data, paste: data };
+  const url = `https://github.com/${REPO}/issues/new?${new URLSearchParams({ ...fields, data })}`;
+  return url.length <= LINK_LIMIT ? { url, data } : { data };
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { encode, type Change } from '../src/lib/change.ts';
 import { approve, greet, type Event, type Tools } from '../scripts/suggestion-bot.ts';
-import { copyOfData, editOf, indexOfRealm, readMap, tempFolder } from './helpers.ts';
+import { square, copyOfData, editOf, indexOfRealm, readMap, tempFolder } from './helpers.ts';
 
 const rome = indexOfRealm('Roman Empire');
 
@@ -131,9 +131,22 @@ for (const [why, options, expected] of [
 test('unreadable data is refused', async () => {
   const { tools, comments, log } = setup();
   assert.equal(await approve(await issue('"; rm -rf / #'), tools), false);
-  assert.match(comments[0], /could not be read/);
+  assert.match(comments[0], /not in the right format/);
   assert.equal(log(), 'start\n');
 });
+
+for (const [why, body] of [
+  ['skipped the form', 'This is a test issue'],
+  ['was left empty', null],
+  ['has data that cannot be read', '### Change data\n\n```text\nnonsense\n```'],
+] as const) {
+  test(`a suggestion that ${why} is closed, to be sent again`, async () => {
+    const { tools, comments, closed } = setup();
+    await greet({ issue: { number: 7, state: 'open', title: 'Suggestion: Byzantine Empire (1230 CE)', body } }, tools);
+    assert.match(comments[0], /not in the right format.*send it again from the map/);
+    assert.deepEqual(closed, ['7']);
+  });
+}
 
 test('a push that loses a race is tried again on top of the other change', async () => {
   const state = setup();
@@ -212,8 +225,22 @@ for (const [what, state, labels] of [
 test('a different change to the same realm is kept, and the maintainer told of the other', async () => {
   const { tools, comments, closed } = setup({ listed: [await earlier(3, editOf(rome, { summary: 'Other words.' }))] });
   await greet(await issue(change()), tools);
-  assert.match(comments[0], /also waiting for this realm: #3/);
+  assert.match(comments[0], /also waiting:\n- #3 also changes the description\. Only one of the two can be approved\./);
   assert.deepEqual(closed, []);
+});
+
+test('a change that can be approved alongside is not listed to maintainers', async () => {
+  const { tools, comments } = setup({ listed: [await earlier(3, editOf(rome, { partOf: 'Persia', was: { partOf: '' } }))] });
+  await greet(await issue(editOf(rome, { summary: 'Rome.', was: { summary: '' } })), tools);
+  assert.doesNotMatch(comments[0], /also waiting|#3/);
+});
+
+test('maintainers are told of three, and how many more there are', async () => {
+  const listed = await Promise.all([1, 2, 3, 4, 5].map((n) => earlier(n, editOf(rome, { summary: `Words ${n}.` }))));
+  const { tools, comments } = setup({ listed });
+  await greet(await issue(change()), tools);
+  assert.equal(comments[0].match(/^- #\d/gm)!.length, 3);
+  assert.match(comments[0], /- and 2 more under Issues/);
 });
 
 test('turned down and later suggestions are not held against a new one', async () => {
@@ -228,4 +255,10 @@ test('what a contributor typed cannot format or mention anything in the reply', 
   const { tools, comments } = setup();
   await greet(await issue(editOf(rome, { summary: '@someone <img src=x> [click](http://x)\n# **big**', source: 'A book, page 1' })), tools);
   assert.ok(comments[0].includes('**Description:** @\u200bsomeone \\<img src=x\\> \\[click\\](http://x) # \\*\\*big\\*\\*'));
+});
+
+test('a new realm whose name is already on the map is pointed out', async () => {
+  const { tools, comments } = setup();
+  await greet(await issue({ v: 1, year: 100, name: 'Han', partOf: '', shape: { polygons: square(20, 20) }, source: 'A book', credit: '' }), tools);
+  assert.match(comments[0], /already a realm of this name on the 100 CE map/);
 });

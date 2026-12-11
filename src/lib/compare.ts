@@ -1,7 +1,7 @@
 // What a change does, realm by realm: the fields on its card and the land it gains
 // and loses. Used to review both suggestions and pull requests.
 import { z } from 'zod';
-import { applyToCard, formatYear, toPolygons, type Change, type Empire, type Realm } from './change.ts';
+import { applyToCard, applyToMap, formatYear, toPolygons, type Change, type Empire, type Polygons, type Realm } from './change.ts';
 import { changedAreas } from './geometry.ts';
 
 export interface Row {
@@ -31,7 +31,11 @@ function rowsFor(before: Side | undefined, after: Side | undefined, sources: boo
 /** For a suggestion. `original` is the shape being edited, absent for a new realm. */
 export function cardRows(change: Change, original: Realm | undefined, cards: Map<string, Empire>): Row[] {
   const before = change.target && { name: change.target.name, partOf: original?.properties.partOf, card: cards.get(change.target.name) };
-  const after = { name: change.name, partOf: change.partOf, card: applyToCard(cards.get(change.name), change) };
+  // a suggestion that left "ruled by" alone keeps whatever the map has now
+  const partOf = change.was && change.was.partOf === undefined ? original?.properties.partOf : change.partOf;
+  // a renamed realm takes its old card with it
+  const card = cards.get(change.name) ?? cards.get(change.target?.name ?? '');
+  const after = { name: change.name, partOf, card: applyToCard(card, change) };
   // the source a suggestion adds is shown on its own, with who gave it
   return rowsFor(before, after, false);
 }
@@ -176,4 +180,30 @@ export function compareData(files: DataFile[], cards: Map<string, Empire>): { en
 
   entries.sort((a, b) => (a.year ?? Infinity) - (b.year ?? Infinity) || a.name.localeCompare(b.name));
   return { entries, skipped };
+}
+
+/** What to draw to set another suggestion's border beside one's own. */
+export interface SideBySide {
+  /** The border as the map has it, absent for a new realm */
+  now?: Polygons;
+  theirs: Polygons;
+  /** The land only one of the two borders takes in */
+  onlyTheirs: Polygons;
+  onlyMine: Polygons;
+}
+
+/**
+ * Nothing if the other leaves the border alone, or was drawn on a border that has
+ * since changed. `mine` is absent until a new realm has been drawn.
+ */
+export function sideBySide(features: Realm[], theirs: Change, mine?: Polygons, now?: Polygons): SideBySide | undefined {
+  if (!theirs.shape) return undefined;
+  try {
+    const shape = toPolygons(applyToMap(features, theirs).feature.geometry);
+    const differ = mine && changedAreas(mine, shape);
+    return { now, theirs: shape, onlyTheirs: differ ? differ.added : shape, onlyMine: differ ? differ.removed : [] };
+  } catch {
+    // out of date, or an outline the clipping library gives up on
+    return undefined;
+  }
 }

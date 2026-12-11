@@ -267,3 +267,37 @@ export function changedAreas(before: Polygons | undefined, after: Polygons): { a
   };
   return before ? { added: without(after, before), removed: without(before, after) } : { added: after, removed: [] };
 }
+
+const size = (shape: Polygons) => shape.reduce((sum, polygon) => sum + area(polygon), 0);
+const around = (points: Point[]) => points.slice(1).reduce((sum, point, i) => sum + distance(points[i], point), 0);
+
+/** Whether two outlines draw the same border, to the precision the map is kept in. */
+export function sameOutline(a: Polygons, b: Polygons) {
+  // quick for any real change: working out the difference takes a while on a large realm
+  if (Math.abs(size(a) - size(b)) > 0.5) return false;
+  try {
+    const { added, removed } = changedAreas(a, b);
+    // a sliver left by rounding a point is thinner than the map can show
+    return [...added, ...removed].every((piece) => (2 * area(piece)) / around(piece[0]) < 0.01);
+  } catch {
+    // the clipping library can give up on awkward outlines
+    return false;
+  }
+}
+function common(a: Polygons, b: Polygons) {
+  try {
+    return size(polygonClipping.intersection(a, b) as Polygons);
+  } catch {
+    // anyone can send an outline the clipping library gives up on
+    return 0;
+  }
+}
+
+/** Whether two outlines cover mostly the same ground: over half of the smaller one. */
+export const sameGround = (a: Polygons, b: Polygons) => common(a, b) > Math.min(size(a), size(b)) / 2;
+
+/** How much of the ground either covers is covered by both, from 0 to 1. */
+export function groundShared(a: Polygons, b: Polygons) {
+  const both = common(a, b);
+  return both / (size(a) + size(b) - both || 1);
+}

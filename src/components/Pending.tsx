@@ -81,10 +81,6 @@ export function useSent() {
   return { sent, add, discard, check };
 }
 
-const copy = ({ paste }: Sent) => {
-  if (paste) void navigator.clipboard.writeText(paste).catch(() => {});
-};
-
 /**
  * On a computer, GitHub opens in a small window, so the map stays in view behind it.
  * Phones, and a browser that refuses the window, follow the link as usual.
@@ -99,10 +95,7 @@ export function openGitHub(event: MouseEvent<HTMLAnchorElement>) {
 
 function Reopen({ record, children }: { record: Sent; children: string }) {
   return (
-    <a className="link" href={record.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
-      copy(record);
-      openGitHub(event);
-    }}>
+    <a className="link" href={record.url} target="_blank" rel="noopener noreferrer" onClick={openGitHub}>
       {children}
     </a>
   );
@@ -136,7 +129,6 @@ export function SentNotice({ record, onCheck, onDiscard, onHide }: NoticeProps) 
         </p>
       ) : (
         <>
-          {record.paste && <p>The change is copied. Paste it into "Change data" first.</p>}
           <p className="text-base-content/70">This updates once GitHub has it.</p>
           <div className="flex gap-4">
             <Reopen record={record}>Open GitHub again</Reopen>

@@ -16,8 +16,10 @@ One suggestion changes one realm on one year's map. For anything else, use **Rep
 the menu.
 
 After pressing the green button, go back to the map. It shows the suggestion as waiting, and lists
-it under **Pending suggestions** in the menu on that device. If someone has already suggested
-something for the same realm, the edit panel links to it, so check it before sending yours.
+it under **Pending suggestions** in the menu on that device. If yours looks like one already
+suggested, whether it is still waiting or was turned down, the edit panel lists up to three, the
+closest to yours first. Press **Compare** to see theirs beside yours, on the map for a border, and
+you are asked to confirm before yours is sent. A suggestion that changes nothing cannot be sent. A suggestion that did not come through the map's form is closed; send it again from the map.
 
 ## Reviewing suggestions
 
@@ -28,8 +30,9 @@ Only maintainers can approve: people the owner has added to this repository with
 2. Press **Review this change** in the first comment. It opens the map at that spot, with Before and After buttons for the card and the border. Check the source.
 3. To accept it, comment `approve`. To turn it down, press **Close issue**.
 
-An exact repeat is closed automatically. If two different suggestions are waiting for one realm,
-the first comment on the newer one names the other, so compare them before approving.
+An exact repeat is closed automatically. If another suggestion is waiting for the same realm, the
+first comment on the newer one names it and says whether both can be approved. Approving never
+undoes an earlier approval: a suggestion whose border or text has since changed is refused.
 
 Approving saves the change to `data/` on `main` as its own commit. It does not change the live
 site yet. A suggestion that was edited after it was sent cannot be approved.
