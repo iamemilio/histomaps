@@ -3,7 +3,7 @@ import { applyToMap, changeInIssue, decode, formatYear, REPO, toPolygons, type C
 import { cardRows, compareData, readFeatures, type DataFile, type Entry, type Row } from '../lib/compare';
 import { empires, realmYears, years, type RealmCollection, type Snapshot } from '../lib/data';
 import { changedAreas } from '../lib/geometry';
-import { readIssue, readPull } from '../lib/github';
+import { readIssue, readPull, type Status } from '../lib/github';
 
 /** The colours of land gained and lost, here and on the map. */
 export const GAINED = '#16a34a';
@@ -35,6 +35,8 @@ export interface Review {
   source?: { source: string; credit: string };
   /** Pull requests only: changed files with nothing to show here */
   skipped: string[];
+  /** Suggestions only: what became of it */
+  status: Status;
 }
 
 const collection = (features: RealmCollection['features']): RealmCollection => ({ type: 'FeatureCollection', features });
@@ -83,6 +85,7 @@ export function useReview(target: Target | undefined, snapshot: Snapshot | undef
   const [change, setChange] = useState<Change>();
   const [pull, setPull] = useState<{ items: Item[]; skipped: string[] }>();
   const [problem, setProblem] = useState<string>();
+  const [status, setStatus] = useState<Status>('open');
 
   useEffect(() => {
     if (!target) return;
@@ -93,7 +96,12 @@ export function useReview(target: Target | undefined, snapshot: Snapshot | undef
         const read = pullItems(files);
         if (current) setPull({ items: read.items, skipped: [...read.skipped, ...others] });
       } else {
-        const read = await decode(changeInIssue(await readIssue(target.number)));
+        const issue = await readIssue(target.number);
+        if (!current) return;
+        setStatus(issue.status);
+        // once published it is part of the map, so there is no before and after left to show
+        if (issue.status === 'published') return;
+        const read = await decode(changeInIssue(issue.body));
         if (!years.includes(read.year)) throw new Error('This suggestion is for a map that does not exist.');
         if (!current) return;
         setChange(read);
@@ -121,9 +129,10 @@ export function useReview(target: Target | undefined, snapshot: Snapshot | undef
       skipped: pull?.skipped ?? [],
       source: change && { source: change.source, credit: change.credit },
       problem: problem ?? applied.problem,
-      loading: !pull && !applied.item && !problem && !applied.problem,
+      status,
+      loading: !pull && !applied.item && !problem && !applied.problem && status !== 'published',
     }),
-    [pull, applied, change, problem],
+    [pull, applied, change, problem, status],
   );
 }
 
@@ -167,7 +176,7 @@ interface Props {
   onShowAfter: (after: boolean) => void;
 }
 
-export default function ReviewPanel({ target, review: { items, loading, problem, source, skipped }, chosen, onChoose, showAfter, onShowAfter }: Props) {
+export default function ReviewPanel({ target, review: { items, loading, problem, source, skipped, status }, chosen, onChoose, showAfter, onShowAfter }: Props) {
   const pull = target.kind === 'pr';
   const item = items[chosen];
   const side = showAfter ? 'after' : 'before';
@@ -184,6 +193,8 @@ export default function ReviewPanel({ target, review: { items, loading, problem,
             Close
           </a>
         </div>
+        {status === 'published' && <p role="status" className="alert alert-success py-2">This suggestion was published. It can take a few minutes to show on the map.</p>}
+        {status === 'closed' && <p role="status" className="alert py-2">This suggestion was closed without being published.</p>}
         {problem && <p role="alert" className="alert alert-warning py-2">{problem}</p>}
         {loading && <span className="loading loading-dots" />}
         {pull && !loading && !problem && !items.length && <p>This pull request does not change any map or card.</p>}
@@ -238,15 +249,17 @@ export default function ReviewPanel({ target, review: { items, loading, problem,
         <a className="btn btn-primary btn-sm shrink-0" href={`https://github.com/${REPO}/${pull ? 'pull' : 'issues'}/${target.number}`}>
           Back to GitHub
         </a>
-        <p className="text-base-content/70 text-xs">
-          {pull ? (
-            'A map maintainer merges or closes it on GitHub.'
-          ) : (
-            <>
-              A map maintainer can publish it by commenting <b>approve</b> on GitHub, or turn it down by closing the issue.
-            </>
-          )}
-        </p>
+        {status === 'open' && (
+          <p className="text-base-content/70 text-xs">
+            {pull ? (
+              'A map maintainer merges or closes it on GitHub.'
+            ) : (
+              <>
+                A map maintainer can publish it by commenting <b>approve</b> on GitHub, or turn it down by closing the issue.
+              </>
+            )}
+          </p>
+        )}
       </div>
     </aside>
   );

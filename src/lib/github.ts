@@ -1,5 +1,5 @@
 // Reading from GitHub for the review screen. The repo is public, so no sign-in is needed.
-import { REPO } from './change.ts';
+import { PUBLISHED, REPO } from './change.ts';
 import type { DataFile } from './compare.ts';
 
 const API: string = import.meta.env?.VITE_GITHUB_API ?? 'https://api.github.com';
@@ -16,9 +16,12 @@ async function get(url: string, missing: string) {
   throw new Error('GitHub did not answer. Try again later.');
 }
 
-export async function readIssue(number: number): Promise<string> {
+export type Status = 'open' | 'published' | 'closed';
+
+export async function readIssue(number: number): Promise<{ body: string; status: Status }> {
   const issue = await (await get(`${API}/repos/${REPO}/issues/${number}`, 'There is no suggestion with that number.')).json();
-  return issue.body ?? '';
+  const published = issue.labels?.some(({ name }: { name: string }) => name === PUBLISHED);
+  return { body: issue.body ?? '', status: published ? 'published' : issue.state === 'closed' ? 'closed' : 'open' };
 }
 
 interface Pull {

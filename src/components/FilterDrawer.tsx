@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { mySuggestionsLink, reportLink } from '../lib/report';
 import { loadAppearance, setAppearance, type Appearance } from '../lib/theme';
 
@@ -39,32 +39,54 @@ function Toggle({ label, note, checked, onChange }: {
   );
 }
 
-const appearances: [Appearance, string][] = [
-  ['device', 'Device'],
-  ['light', 'Light'],
-  ['dark', 'Dark'],
+const appearances: { value: Appearance; label: string; color: string; icon: ReactNode }[] = [
+  {
+    value: 'light',
+    label: 'Light',
+    color: 'text-amber-500',
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="5" />
+        <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      </>
+    ),
+  },
+  { value: 'dark', label: 'Dark', color: 'text-indigo-400', icon: <path d="M21 13.2A9 9 0 1 1 10.8 3a7.2 7.2 0 0 0 10.2 10.2z" /> },
+  {
+    value: 'device',
+    label: 'Auto',
+    color: 'text-fuchsia-400',
+    icon: <path d="M10 3l2.2 5.8L18 11l-5.8 2.2L10 19l-2.2-5.8L2 11l5.8-2.2zM18.5 14l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />,
+  },
 ];
 
+/** daisyUI's boxed tabs, rounded off into a pill. Auto follows the device. */
 function ThemeChoice() {
   const [choice, setChoice] = useState(loadAppearance);
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 font-semibold">Appearance</legend>
-      <div className="join w-full">
-        {appearances.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={`btn btn-sm join-item flex-1 ${choice === value ? 'btn-primary' : ''}`}
-            aria-pressed={choice === value}
-            onClick={() => {
-              setAppearance(value);
-              setChoice(value);
-            }}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="tabs tabs-box w-full flex-nowrap rounded-full">
+        {appearances.map(({ value, label, color, icon }) => {
+          const chosen = choice === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              className={`tab flex-1 gap-1.5 rounded-full! px-2 ${chosen ? 'tab-active' : ''}`}
+              aria-pressed={chosen}
+              onClick={() => {
+                setAppearance(value);
+                setChoice(value);
+              }}
+            >
+              <svg className={`size-4 fill-current transition-transform duration-300 ${chosen ? `${color} scale-125 rotate-12` : ''}`} viewBox="0 0 24 24" aria-hidden>
+                {icon}
+              </svg>
+              {label}
+            </button>
+          );
+        })}
       </div>
     </fieldset>
   );
@@ -113,9 +135,6 @@ export default function FilterDrawer(props: Props) {
         )}
         <ThemeChoice />
         <div className="border-base-300 mt-auto flex flex-col gap-2 border-t pt-4">
-          <a className="btn btn-sm mb-2" href={mySuggestionsLink} target="_blank" rel="noopener noreferrer">
-            My suggestions
-          </a>
           <h2 className="font-semibold">Something wrong?</h2>
           <p className="text-base-content/80 text-[13px]">
             <span className="pointer-coarse:hidden">Right-click</span>
@@ -124,6 +143,9 @@ export default function FilterDrawer(props: Props) {
           </p>
           <a className="btn btn-sm" href={reportLink(props.reportAbout)} target="_blank" rel="noopener noreferrer">
             Report an issue
+          </a>
+          <a className="btn btn-sm" href={mySuggestionsLink} target="_blank" rel="noopener noreferrer">
+            My suggestions
           </a>
         </div>
       </aside>
