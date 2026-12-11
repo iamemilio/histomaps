@@ -38,7 +38,9 @@ interface Props {
 export default function Editor({ session, card, shape, onMap, compared, shown, onCompare, note, onClose, onSent }: Props) {
   const [fields, setFields] = useState(() => session.draft?.fields ?? startingFields(session, card));
   const [link, setLink] = useState<Awaited<ReturnType<typeof issueLink>>>();
-  const [others, setOthers] = useState<Listed[]>([]);
+  /** What others have sent; absent until GitHub has answered */
+  const [others, setOthers] = useState<Listed[]>();
+  const [unchecked, setUnchecked] = useState(false);
   /** Submit was pressed too early, so say what is still needed */
   const [asked, setAsked] = useState(false);
   // worked out when the border moves, not at every key press
@@ -62,14 +64,15 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
   useEffect(() => {
     listSuggestions()
       .then(readSuggestions)
-      .then(setOthers, () => {});
+      .then(setOthers, () => setUnchecked(true));
   }, []);
 
   const name = session.original ? session.original.properties.name : fields.name.trim();
-  const matches: Ranked[] = likelyRepeats(draft, others, isLive);
+  const checking = !others && !unchecked;
+  const matches: Ranked[] = likelyRepeats(draft, others ?? [], isLive);
   const taken = !session.original && !!draft.name && onMap.some((other) => other.toLowerCase() === draft.name.toLowerCase());
   // one turned down can be sent again, say with a better source
-  const repeat = change && others.find((each) => isWaiting(each, isLive) && isSame(each.change, change));
+  const repeat = change && others?.find((each) => isWaiting(each, isLive) && isSame(each.change, change));
   const [confirming, setConfirming] = useState(false);
   // editing can push the one being compared out of the top few
   const lost = compared !== undefined && !matches.some(({ number }) => number === compared);
@@ -81,9 +84,10 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
     const record = change && link && { data: link.data, url: link.url, paste: link.paste, name: change.name, year: change.year, draft: draftKey(session) };
     if (!record) return;
     saveDraft(session, { fields, shape });
-    if (record.paste) void navigator.clipboard.writeText(record.paste).catch(() => {});
     // closed a moment later: the browser will not follow a link that is already gone
-    setTimeout(() => onSent(record));
+    const close = (copied?: boolean) => setTimeout(() => onSent({ ...record, copied }));
+    if (record.paste) void navigator.clipboard.writeText(record.paste).then(() => close(true), () => close(false));
+    else close();
   };
 
   const sendLink = (label: string) => (
@@ -95,7 +99,7 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
       {label}
     </a>
   );
-  const ready = !!link && !missing && !repeat;
+  const ready = !!link && !missing && !repeat && !checking;
 
   return (
     <aside aria-label="Suggest a change" className="card bg-base-100 absolute inset-x-2 bottom-2 z-[1002] max-h-[55%] shadow-xl sm:inset-x-auto sm:top-3 sm:right-3 sm:bottom-3 sm:max-h-none sm:w-80">
@@ -182,6 +186,10 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
           <a className="btn btn-sm" href={issueLinkTo(repeat.number)} target="_blank" rel="noopener noreferrer">
             Already sent: see #{repeat.number}
           </a>
+        ) : checking && !missing ? (
+          <button className="btn btn-sm" disabled>
+            Checking for repeats…
+          </button>
         ) : ready ? (
           matches.length || taken ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
@@ -201,6 +209,11 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
         {asked && missing && (
           <p className="text-xs" role="alert">
             {missing}
+          </p>
+        )}
+        {unchecked && !missing && (
+          <p className="text-xs" role="status">
+            Couldn't check what others have sent, so yours may repeat one.
           </p>
         )}
         {!missing && link?.paste && (

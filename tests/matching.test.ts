@@ -5,7 +5,8 @@ import { cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { applySuggestion } from '../scripts/apply-suggestion.ts';
-import { STALE, toPolygons, type Change, type Empire } from '../src/lib/change.ts';
+import { STALE, toPolygons, type Change, type Empire, type Polygons } from '../src/lib/change.ts';
+import { sideBySide } from '../src/lib/compare.ts';
 import { startingFields, build, type Fields, type Session } from '../src/lib/draft.ts';
 import { explain, likelyRepeats, looksRepeated, match, rank, similarity, MOST_SHOWN, type Listed, type Match } from '../src/lib/suggestions.ts';
 import { copyOfData, dataDir, indexOfRealm, readMap, square } from './helpers.ts';
@@ -193,4 +194,18 @@ test('likeness runs from nothing to everything', () => {
   assert.equal(similarity(border, border), 1);
   const close = similarity(described('one two three four'), described('one two three five'));
   assert.ok(close > 0.5 && close < 1);
+});
+
+// outlines that cut across themselves, on which the clipping library gives up
+const knot: Polygons[] = [
+  [[[[0.06, 0.08], [0.03, 0.05], [0.05, 0.06], [0.01, 0.03], [0.09, 0.09], [0.08, 0.01], [0.06, 0.08]]]],
+  [[[[0.04, 0.02], [0, 0.08], [0.09, 0.03], [0.07, 0.09], [0.02, 0.06], [0.03, 0.04], [0.04, 0.02]]]],
+];
+
+test('an outline the clipping library cannot handle does not break anything', () => {
+  const [mine, theirs] = knot.map((polygons, i) => add(`Knot ${i}`, 0, 0, { shape: { polygons } }));
+  assert.doesNotThrow(() => rank(mine, [{ number: 1, change: theirs }]));
+  assert.doesNotThrow(() => rank(theirs, [{ number: 1, change: mine }]));
+  assert.doesNotThrow(() => sideBySide([], theirs, knot[0]));
+  assert.doesNotThrow(() => sideBySide([], mine, knot[1]));
 });

@@ -51,7 +51,7 @@ export async function readIssue(number: number): Promise<Issue> {
 /** The latest suggestions, whoever made them. */
 export async function listSuggestions(): Promise<Issue[]> {
   // asked again each time, or one just sent would be missing from a remembered answer
-  const found: Answer[] = await (await get(`${API}/repos/${REPO}/issues?labels=suggestion&state=all&per_page=100`, 'The suggestions could not be listed.', { cache: 'no-cache' })).json();
+  const found: Answer[] = await (await get(`${API}/repos/${REPO}/issues?labels=suggestion&state=all&per_page=100`, 'The suggestions could not be listed.', { cache: 'no-cache', signal: AbortSignal.timeout(10_000) })).json();
   return found.filter((each) => !each.pull_request).map(asIssue);
 }
 

@@ -52,7 +52,8 @@ function prepareCard(folder: string, change: Change) {
     file = `${base}.json`;
     for (let n = 2; existsSync(join(folder, file)); n++) file = `${base}-${n}.json`;
   }
-  const next = `${JSON.stringify(applyToCard(old, change), null, 2)}\n`;
+  // a renamed realm takes its old card with it
+  const next = `${JSON.stringify(applyToCard(old ?? edited, change), null, 2)}\n`;
   return () => writeFileSync(join(folder, file), next);
 }
 

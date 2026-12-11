@@ -99,7 +99,12 @@ export default function App() {
     if (!found) return;
     // go to where either border differs from the map, as that is what there is to judge
     const { now, theirs } = found;
-    const moved = [theirs, shape].flatMap((border) => (now && border ? Object.values(changedAreas(now, border)) : []));
+    let moved: Polygons[] = [];
+    try {
+      moved = [theirs, shape].flatMap((border) => (now && border ? Object.values(changedAreas(now, border)) : []));
+    } catch {
+      // the whole of both borders will do
+    }
     const areas = moved.some((area) => area.length) ? moved : [theirs, shape ?? []];
     setFocus({ features: areas.filter((area) => area.length).map(asFeature), beside: true, maxZoom: 5 });
   };

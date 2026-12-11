@@ -44,8 +44,12 @@ export async function readSuggestions(issues: Issue[]): Promise<Listed[]> {
   return read.filter((each) => each !== undefined);
 }
 
+/** The same text whatever order the keys are in: one read back from GitHub has its own. */
+const inOrder = (change: Change) =>
+  JSON.stringify(change, (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort()) : value));
+
 /** The very same suggestion, source and all. */
-export const isSame = (a: Change, b: Change) => JSON.stringify(a) === JSON.stringify(b);
+export const isSame = (a: Change, b: Change) => inOrder(a) === inOrder(b);
 
 export type Field = 'border' | 'name' | 'ruled by' | 'description' | 'years';
 
@@ -235,6 +239,8 @@ export interface Sent {
   url: string;
   /** Too long for the link, so it has to be pasted */
   paste?: string;
+  /** Whether `paste` reached the clipboard */
+  copied?: boolean;
   name: string;
   year: number;
   /** Where its draft is kept until GitHub has it */

@@ -33,7 +33,9 @@ export function cardRows(change: Change, original: Realm | undefined, cards: Map
   const before = change.target && { name: change.target.name, partOf: original?.properties.partOf, card: cards.get(change.target.name) };
   // a suggestion that left "ruled by" alone keeps whatever the map has now
   const partOf = change.was && change.was.partOf === undefined ? original?.properties.partOf : change.partOf;
-  const after = { name: change.name, partOf, card: applyToCard(cards.get(change.name), change) };
+  // a renamed realm takes its old card with it
+  const card = cards.get(change.name) ?? cards.get(change.target?.name ?? '');
+  const after = { name: change.name, partOf, card: applyToCard(card, change) };
   // the source a suggestion adds is shown on its own, with who gave it
   return rowsFor(before, after, false);
 }
@@ -196,12 +198,12 @@ export interface SideBySide {
  */
 export function sideBySide(features: Realm[], theirs: Change, mine?: Polygons, now?: Polygons): SideBySide | undefined {
   if (!theirs.shape) return undefined;
-  let shape: Polygons;
   try {
-    shape = toPolygons(applyToMap(features, theirs).feature.geometry);
+    const shape = toPolygons(applyToMap(features, theirs).feature.geometry);
+    const differ = mine && changedAreas(mine, shape);
+    return { now, theirs: shape, onlyTheirs: differ ? differ.added : shape, onlyMine: differ ? differ.removed : [] };
   } catch {
+    // out of date, or an outline the clipping library gives up on
     return undefined;
   }
-  const differ = mine && changedAreas(mine, shape);
-  return { now, theirs: shape, onlyTheirs: differ ? differ.added : shape, onlyMine: differ ? differ.removed : [] };
 }

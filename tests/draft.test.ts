@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeSchema, toPolygons, type Empire } from '../src/lib/change.ts';
+import { changeSchema, decode, encode, toPolygons, type Empire } from '../src/lib/change.ts';
+import { isSame } from '../src/lib/suggestions.ts';
 import { build, startingFields, type Fields, type Session } from '../src/lib/draft.ts';
 import { addPoint } from '../src/lib/geometry.ts';
 import { dataDir, indexOfRealm, readMap, square } from './helpers.ts';
@@ -94,4 +95,15 @@ test('a small move of the border that can be seen is still a change', () => {
   const at = ring.findIndex((point) => !kept.has(String(point)));
   ring[at] = [ring[at][0], Math.round((ring[at][1] + 0.1) * 100) / 100];
   assert.ok(build(session, card, fields, nudged).change?.shape);
+});
+
+test('what was sent is recognised as the same suggestion when it is read back', async () => {
+  const { change } = build(session, card, { ...fields, summary: 'New words.' }, shape);
+  assert.ok(isSame(await decode(await encode(change!)), change!));
+});
+
+test('years the bot could not read are caught before sending', () => {
+  const row = { from: '1', fromBce: false, to: '5', toBce: false };
+  assert.match(build(session, card, { ...fields, years: [{ ...row, to: '9999' }] }, shape).missing!, /2100/);
+  assert.match(build(session, card, { ...fields, years: Array(9).fill(row) }, shape).missing!, /8 rows/);
 });

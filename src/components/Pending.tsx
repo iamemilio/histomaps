@@ -136,7 +136,15 @@ export function SentNotice({ record, onCheck, onDiscard, onHide }: NoticeProps) 
         </p>
       ) : (
         <>
-          {record.paste && <p>The change is copied. Paste it into "Change data" first.</p>}
+          {record.paste &&
+            (record.copied !== false ? (
+              <p>The change is copied. Paste it into "Change data" first.</p>
+            ) : (
+              <label className="flex flex-col gap-1">
+                Copying didn't work. Copy this into "Change data" first.
+                <textarea className="textarea textarea-sm w-full" rows={2} readOnly value={record.paste} onFocus={(event) => event.target.select()} />
+              </label>
+            ))}
           <p className="text-base-content/70">This updates once GitHub has it.</p>
           <div className="flex gap-4">
             <Reopen record={record}>Open GitHub again</Reopen>

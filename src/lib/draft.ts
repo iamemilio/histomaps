@@ -115,6 +115,9 @@ export function build(
   if (!fields.name.trim()) return { draft, missing: 'Give it a name.' };
   if (!filled) return { draft, missing: 'Fill in both years, or remove the row.' };
   if (ranges.some(([from, to]) => from > to)) return { draft, missing: 'A start year is after its end year.' };
+  // the limits the bot holds a suggestion to
+  if (ranges.length > 8) return { draft, missing: 'Use at most 8 rows of years.' };
+  if (ranges.some(([from, to]) => from < -10000 || to > 2100)) return { draft, missing: 'Years run from 10000 BCE to 2100 CE.' };
 
   const changed = border || name !== before.name || partOf !== before.partOf || summary !== before.summary || yearsChanged;
   if (!changed) return { draft, missing: 'Change something first: drag the border on the map, or edit a field.' };

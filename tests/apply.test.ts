@@ -96,3 +96,16 @@ test('a realm drawn over the sea is refused', () => {
   const change = { ...adding('Atlantis'), shape: { polygons: square(-35, 30) } };
   assert.throws(() => applySuggestion(folder, change), /open water/);
 });
+
+test('renaming a realm carries its description, years and sources over', () => {
+  const folder = copyOfData();
+  const old = { name: 'Roman Empire', summary: 'A description.', valid: [[-27, 476]], sources: ['Old book'] };
+  for (const file of readdirSync(join(folder, 'empires'))) {
+    if (card(folder, file).name === old.name) writeFileSync(join(folder, 'empires', file), '{"name":"Someone else","sources":[]}');
+  }
+  writeFileSync(join(folder, 'empires', 'probe.json'), JSON.stringify(old));
+  applySuggestion(folder, editOf(rome, { name: 'Rome', was: {} }));
+
+  assert.deepEqual(card(folder, 'rome.json'), { ...old, name: 'Rome', sources: ['Old book', 'A book, page 1 (100 CE map)'] });
+  validate(folder);
+});

@@ -284,7 +284,14 @@ export function sameOutline(a: Polygons, b: Polygons) {
     return false;
   }
 }
-const common = (a: Polygons, b: Polygons) => size(polygonClipping.intersection(a, b) as Polygons);
+function common(a: Polygons, b: Polygons) {
+  try {
+    return size(polygonClipping.intersection(a, b) as Polygons);
+  } catch {
+    // anyone can send an outline the clipping library gives up on
+    return 0;
+  }
+}
 
 /** Whether two outlines cover mostly the same ground: over half of the smaller one. */
 export const sameGround = (a: Polygons, b: Polygons) => common(a, b) > Math.min(size(a), size(b)) / 2;
