@@ -9,7 +9,7 @@ You do not need to know how to code.
 2. Drag the border line to reshape it, or change the name, description or years. A realm cannot own
    open water: whatever you draw is trimmed to the coast. A border cannot cross itself. Say where it
    comes from.
-3. Press **Submit on GitHub**. A filled-in page opens; sign in if asked (an account is free) and
+3. Press **Submit**. A filled-in page opens; sign in if asked (an account is free) and
    press the green button.
 
 One suggestion changes one realm on one year's map. For anything else, use **Report an issue** in

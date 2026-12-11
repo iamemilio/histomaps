@@ -26,6 +26,8 @@ export default function Editor({ session, card, shape, note, onClose }: Props) {
   const [fields, setFields] = useState(() => session.draft?.fields ?? startingFields(session, card));
   const [link, setLink] = useState<{ url: string; paste?: string }>();
   const [copied, setCopied] = useState(false);
+  /** Submit was pressed too early, so say what is still needed */
+  const [asked, setAsked] = useState(false);
   const { change, missing } = build(session, card, fields, shape);
   const packed = change && JSON.stringify(change);
   const set = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
@@ -124,21 +126,25 @@ export default function Editor({ session, card, shape, note, onClose }: Props) {
         )}
         {link && !missing ? (
           <a className="btn btn-primary btn-sm" href={link.url} target="_blank" rel="noopener noreferrer" onClick={submit}>
-            Submit on GitHub
+            Submit
           </a>
         ) : (
-          <button className="btn btn-sm" disabled>
-            Submit on GitHub
+          <button className="btn btn-primary btn-sm" onClick={() => setAsked(true)}>
+            Submit
           </button>
         )}
-        <p className="text-base-content/70 text-xs" role="status">
-          {missing ??
-            (link?.paste
-              ? copied
-                ? 'Copied. In the GitHub page, paste into "Change data", then press Create.'
-                : 'This is a large change: the button copies it, and you paste it into "Change data" on GitHub.'
-              : 'GitHub opens with it filled in. Sign in if asked, then press Create.')}
-        </p>
+        {asked && missing && (
+          <p className="text-xs" role="alert">
+            {missing}
+          </p>
+        )}
+        {!missing && link?.paste && (
+          <p className="text-xs" role="status">
+            {copied
+              ? 'Copied. In the GitHub page, paste into "Change data", then press Create.'
+              : 'This is a large change: Submit copies it, and you paste it into "Change data" on GitHub.'}
+          </p>
+        )}
       </div>
     </aside>
   );

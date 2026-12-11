@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { formatYear, years } from '../lib/data';
+import { dragged, slide, stopWidth } from '../lib/track';
 
 interface Props {
   year: number;
@@ -8,12 +9,22 @@ interface Props {
 
 const after = (year: number) => years[(years.indexOf(year) + 1) % years.length];
 
-/** daisyUI's timeline, made into a control: one stop per map, click or drag to scrub. */
+/**
+ * daisyUI's timeline, made into a control: one stop per map. Drag anywhere along
+ * it or press a stop. The track slides by itself to keep the marker in view; it
+ * cannot be scrolled separately.
+ */
 export default function Timeline({ year, onChange }: Props) {
   const [playing, setPlaying] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  /** Label every stop, or only every few when they are close together */
-  const [stride, setStride] = useState(1);
+  const [view, setView] = useState(0);
+  const drag = useRef<{ x: number; index: number; moved: boolean }>(undefined);
+
+  const index = years.indexOf(year);
+  const stop = stopWidth(view, years.length);
+  const offset = slide(index, stop, years.length, view);
+  const hidden = stop * years.length - view - offset;
 
   useEffect(() => {
     if (!playing) return;
@@ -21,12 +32,9 @@ export default function Timeline({ year, onChange }: Props) {
     return () => clearInterval(timer);
   }, [playing, onChange]);
 
-  // the whole timeline always fits the width, so labels thin out on narrow screens
   useEffect(() => {
-    const track = list.current!;
-    const measure = () => setStride(Math.max(1, Math.ceil(30 / (track.clientWidth / years.length))));
-    const watcher = new ResizeObserver(measure);
-    watcher.observe(track);
+    const watcher = new ResizeObserver(([entry]) => setView(entry.contentRect.width));
+    watcher.observe(frame.current!);
     return () => watcher.disconnect();
   }, []);
 
@@ -35,32 +43,46 @@ export default function Timeline({ year, onChange }: Props) {
     onChange(() => to);
   };
 
-  const scrub = (event: PointerEvent<HTMLUListElement>) => {
-    if (!(event.buttons & 1)) return;
-    const stops = [...event.currentTarget.children];
-    const index = stops.findIndex((stop) => event.clientX < stop.getBoundingClientRect().right);
-    choose(years[index < 0 ? years.length - 1 : index]);
+  const press = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    // keeps the drag going when the pointer or finger strays off the timeline
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, index, moved: false };
   };
 
-  /** Keeps the drag going when the pointer or finger strays off the timeline. */
-  const press = (event: PointerEvent<HTMLUListElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    scrub(event);
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const held = drag.current;
+    if (!held) return;
+    const distance = event.clientX - held.x;
+    held.moved ||= Math.abs(distance) > 5;
+    if (held.moved) choose(years[dragged(held.index, distance, stop, years.length)]);
+  };
+
+  /** A press that never moved picks the stop under it. */
+  const release = (event: PointerEvent<HTMLDivElement>) => {
+    const held = drag.current;
+    drag.current = undefined;
+    if (!held || held.moved) return;
+    const under = Math.floor((event.clientX - list.current!.getBoundingClientRect().left) / stop);
+    choose(years[Math.min(years.length - 1, Math.max(0, under))]);
   };
 
   const step = (event: KeyboardEvent) => {
-    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!move) return;
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!by) return;
     event.preventDefault();
-    const index = Math.min(years.length - 1, Math.max(0, years.indexOf(year) + move));
-    choose(years[index]);
-    (list.current?.children[index].querySelector('button') as HTMLButtonElement).focus({ preventScroll: true });
+    const next = Math.min(years.length - 1, Math.max(0, index + by));
+    choose(years[next]);
+    (list.current?.children[next].querySelector('button') as HTMLButtonElement).focus({ preventScroll: true });
   };
+
+  // fade whichever edge has more years beyond it
+  const fade = `linear-gradient(to right, ${offset > 1 ? 'transparent, black 2rem' : 'black'}, ${hidden > 1 ? 'black calc(100% - 2rem), transparent' : 'black'})`;
 
   return (
     <section aria-label="Timeline" className="flex items-center gap-2 sm:gap-3">
       <button
-        className="btn btn-circle btn-primary btn-sm sm:btn-md shrink-0"
+        className="btn btn-circle btn-primary shrink-0"
         aria-label={playing ? 'Pause' : 'Play'}
         onClick={() => setPlaying(!playing)}
       >
@@ -70,45 +92,52 @@ export default function Timeline({ year, onChange }: Props) {
         </span>
       </button>
 
-      <ul
-        ref={list}
-        className="timeline timeline-horizontal relative min-w-0 flex-1 cursor-pointer touch-none px-4 select-none sm:px-5"
+      <div
+        ref={frame}
+        className="min-w-0 flex-1 cursor-pointer touch-none overflow-clip py-1 select-none"
+        style={{ maskImage: fade }}
         onPointerDown={press}
-        onPointerMove={scrub}
+        onPointerMove={move}
+        onPointerUp={release}
+        onPointerCancel={() => (drag.current = undefined)}
         onKeyDown={step}
       >
-        {years.map((stop, i) => {
-          const current = stop === year;
-          // the current year is always labelled, and its close neighbours make way for it
-          const labelled = current || (i % stride === 0 && Math.abs(i - years.indexOf(year)) >= stride);
-          const below = Math.round(i / stride) % 2 === 1;
-          const line = (reached: boolean) => <hr className={reached ? 'bg-primary' : ''} />;
-          return (
-            <li key={stop} className="min-w-0 flex-1">
-              {i > 0 && line(stop <= year)}
-              {/* labels alternate above and below, and take no width of their own */}
-              <div className={`${below ? 'timeline-end' : 'timeline-start'} flex w-0 justify-center justify-self-center text-xs`}>
-                <span className={`whitespace-nowrap ${current ? 'text-base-content font-bold' : 'text-base-content/60'} ${labelled ? '' : 'invisible'}`}>
-                  {formatYear(stop).replace(' CE', '')}
-                </span>
-              </div>
-              <div className="timeline-middle">
-                {/* the current stop grows without taking more room, so nothing shifts while scrubbing */}
-                <button
-                  className={`block size-1 cursor-pointer rounded-full transition-transform sm:size-2.5 ${
-                    current ? 'bg-primary ring-primary/30 relative z-10 scale-[3] ring-2 sm:scale-150 sm:ring-3' : stop < year ? 'bg-primary' : 'bg-base-300'
-                  }`}
-                  aria-label={formatYear(stop)}
-                  aria-current={current ? 'step' : undefined}
-                  tabIndex={current ? 0 : -1}
-                  onClick={() => choose(stop)}
-                />
-              </div>
-              {i < years.length - 1 && line(stop < year)}
-            </li>
-          );
-        })}
-      </ul>
+        <ul
+          ref={list}
+          className="timeline timeline-horizontal relative w-max transition-transform duration-150 motion-reduce:transition-none"
+          style={{ transform: `translateX(${-offset}px)` }}
+        >
+          {years.map((each, i) => {
+            const current = each === year;
+            const line = (reached: boolean) => <hr className={reached ? 'bg-primary' : ''} />;
+            return (
+              <li key={each} className="shrink-0" style={{ width: stop }}>
+                {i > 0 && line(each <= year)}
+                {/* labels alternate above and below, and take no width of their own */}
+                <div className={`${i % 2 ? 'timeline-end' : 'timeline-start'} flex w-0 justify-center justify-self-center text-sm`}>
+                  <span className={`whitespace-nowrap ${current ? 'text-base-content font-bold' : 'text-base-content/70'}`}>
+                    {formatYear(each).replace(' CE', '')}
+                  </span>
+                </div>
+                <div className="timeline-middle">
+                  {/* the current stop grows without taking more room, so nothing shifts while scrubbing */}
+                  <button
+                    className={`block size-3 cursor-pointer rounded-full transition-transform ${
+                      current ? 'bg-primary ring-primary/30 relative z-10 scale-[1.8] ring-3' : each < year ? 'bg-primary' : 'bg-base-300'
+                    }`}
+                    aria-label={formatYear(each)}
+                    aria-current={current ? 'step' : undefined}
+                    tabIndex={current ? 0 : -1}
+                    // pointers are handled above; this is for the keyboard and screen readers
+                    onClick={(event) => event.detail === 0 && choose(each)}
+                  />
+                </div>
+                {i < years.length - 1 && line(each < year)}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }
