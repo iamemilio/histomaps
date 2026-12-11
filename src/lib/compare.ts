@@ -1,7 +1,7 @@
 // What a change does, realm by realm: the fields on its card and the land it gains
 // and loses. Used to review both suggestions and pull requests.
 import { z } from 'zod';
-import { applyToCard, formatYear, toPolygons, type Change, type Empire, type Realm } from './change.ts';
+import { applyToCard, applyToMap, formatYear, toPolygons, type Change, type Empire, type Polygons, type Realm } from './change.ts';
 import { changedAreas } from './geometry.ts';
 
 export interface Row {
@@ -178,4 +178,30 @@ export function compareData(files: DataFile[], cards: Map<string, Empire>): { en
 
   entries.sort((a, b) => (a.year ?? Infinity) - (b.year ?? Infinity) || a.name.localeCompare(b.name));
   return { entries, skipped };
+}
+
+/** What to draw to set another suggestion's border beside one's own. */
+export interface SideBySide {
+  /** The border as the map has it, absent for a new realm */
+  now?: Polygons;
+  theirs: Polygons;
+  /** The land only one of the two borders takes in */
+  onlyTheirs: Polygons;
+  onlyMine: Polygons;
+}
+
+/**
+ * Nothing if the other leaves the border alone, or was drawn on a border that has
+ * since changed. `mine` is absent until a new realm has been drawn.
+ */
+export function sideBySide(features: Realm[], theirs: Change, mine?: Polygons, now?: Polygons): SideBySide | undefined {
+  if (!theirs.shape) return undefined;
+  let shape: Polygons;
+  try {
+    shape = toPolygons(applyToMap(features, theirs).feature.geometry);
+  } catch {
+    return undefined;
+  }
+  const differ = mine && changedAreas(mine, shape);
+  return { now, theirs: shape, onlyTheirs: differ ? differ.added : shape, onlyMine: differ ? differ.removed : [] };
 }

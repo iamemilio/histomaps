@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { changeInIssue, decode, describe, formatYear, headline, APPROVED, STALE, WATER, type Change } from '../src/lib/change.ts';
-import { explain, isSame, match, readSuggestions, statusOf, type Listed } from '../src/lib/suggestions.ts';
+import { explain, isSame, rank, readSuggestions, MOST_SHOWN, statusOf, type Listed } from '../src/lib/suggestions.ts';
 import { applySuggestion } from './apply-suggestion.ts';
 
 export interface Event {
@@ -82,10 +82,9 @@ export async function greet(event: Event, tools: Tools) {
     say(event, tools, `This is the same suggestion as #${repeat.number}, so this copy is closed. Follow that one for the answer. If it is not a repeat, someone who helps run the map can reopen this.`);
     return void tools.gh('issue', 'close', String(event.issue.number), '--repo', tools.repo, '--reason', 'not planned');
   }
-  const others = earlier.flatMap((each) => {
-    const found = each.status === 'open' && match(change, each.change);
-    return found ? [`- #${each.number} ${explain(found)}`] : [];
-  });
+  const ranked = rank(change, earlier.filter((each) => each.status === 'open'));
+  const others = ranked.slice(0, MOST_SHOWN).map(({ number, found }) => `- #${number} ${explain(found)}`);
+  if (ranked.length > MOST_SHOWN) others.push(`- and ${ranked.length - MOST_SHOWN} more under Issues`);
   const notes = [
     others.length && `Maintainers, also waiting:\n${others.join('\n')}`,
     !change.target && isOnMap(change, tools) && `Maintainers: there is already a realm of this name on the ${formatYear(change.year)} map.`,

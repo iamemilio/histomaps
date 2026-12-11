@@ -1,7 +1,7 @@
 // What has already been suggested, and whether a new one repeats it. The app and
 // the GitHub job both use this file, so keep it free of anything browser-only.
 import { APPROVED, applyToCard, changeInIssue, decode, type Change } from './change.ts';
-import { sameGround } from './geometry.ts';
+import { groundShared, sameGround } from './geometry.ts';
 
 export type Status = 'open' | 'approved' | 'closed';
 
@@ -133,6 +133,72 @@ export function explain({ kind, both, theirs, mine }: Match, approved = false) {
   if (approved) return `${said} and is approved. ${kind === 'clash' ? 'Send yours after Sunday, when it is on the map.' : 'It goes live Sunday.'}`;
   if (kind === 'clash') return `${said}. Only one of the two can be approved.`;
   return `${said}.${kind === 'apart' && theirs.length && mine.length ? ' Both can be approved.' : ''}`;
+}
+
+/** How much two sets have in common, from 0 to 1. */
+function overlap(a: string[], b: string[]) {
+  const [left, right] = [new Set(a), new Set(b)];
+  const both = [...left].filter((item) => right.has(item)).length;
+  return both / (left.size + right.size - both || 1);
+}
+
+const wordsIn = (text = '') => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The points a border edit takes out, and the ones it puts in. */
+const touched = (shape: Change['shape']) =>
+  !shape || 'polygons' in shape
+    ? []
+    : [
+        ...shape.splices.flatMap(([piece, ring, at, remove, add]) => [...Array.from({ length: remove }, (_, i) => `${piece}:${ring}:${at + i}`), ...add.map(String)]),
+        ...(shape.add ?? []).flat(2).map(String),
+      ];
+
+const yearsIn = (valid: Change['valid'] = []) => valid.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i)));
+
+/** The fields worth setting side by side: what was edited, or all a new realm says. */
+export function filled(change: Change): Field[] {
+  if (change.target) return changed(change);
+  const { shape, partOf, summary, valid } = change;
+  const fields: (Field | false)[] = ['name', !!shape && 'border', !!partOf && 'ruled by', summary !== undefined && 'description', !!valid && 'years'];
+  return fields.filter((field) => field !== false);
+}
+
+function alike(mine: Change, other: Change, field: Field) {
+  if (field === 'description') return overlap(wordsIn(mine.summary), wordsIn(other.summary));
+  if (field === 'years') return overlap(yearsIn(mine.valid), yearsIn(other.valid));
+  if (field === 'name') return Number(plain(mine.name) === plain(other.name));
+  if (field === 'ruled by') return Number(plain(mine.partOf) === plain(other.partOf));
+  const [a, b] = [mine.shape, other.shape];
+  if (a && b && 'polygons' in a && 'polygons' in b) return groundShared(a.polygons, b.polygons);
+  return overlap(touched(a), touched(b));
+}
+
+/** How alike two suggestions are, from 0 to 1: field by field, over all that either fills in. */
+export function similarity(mine: Change, other: Change) {
+  const [ours, theirs] = [filled(mine), filled(other)];
+  // between new realms, where it is says more about whether it is the same one than what it is called
+  const weight = (field: Field) => (field === 'border' && !mine.target && !other.target ? 2 : 1);
+  let [total, most] = [0, 0];
+  for (const field of new Set([...ours, ...theirs])) {
+    most += weight(field);
+    if (ours.includes(field) && theirs.includes(field)) total += weight(field) * alike(mine, other, field);
+  }
+  return total / (most || 1);
+}
+
+/** As many as anyone is shown at once. */
+export const MOST_SHOWN = 3;
+
+const WEIGHT: Record<Match['kind'], number> = { same: 3, copy: 2, clash: 1, apart: 0 };
+
+/** The others that bear on this one, the most relevant first. */
+export function rank<T extends { number: number; change: Change }>(mine: Change, others: T[]) {
+  return others
+    .flatMap((each) => {
+      const found = match(mine, each.change);
+      return found ? [{ ...each, found, likeness: similarity(mine, each.change) }] : [];
+    })
+    .sort((a, b) => WEIGHT[b.found.kind] - WEIGHT[a.found.kind] || b.likeness - a.likeness || a.number - b.number);
 }
 
 /** The line a published suggestion leaves among its realm's sources. */

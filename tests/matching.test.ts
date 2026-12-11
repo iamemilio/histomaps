@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { applySuggestion } from '../scripts/apply-suggestion.ts';
 import { STALE, toPolygons, type Change, type Empire } from '../src/lib/change.ts';
 import { startingFields, build, type Fields, type Session } from '../src/lib/draft.ts';
-import { explain, match, type Match } from '../src/lib/suggestions.ts';
+import { explain, match, rank, similarity, MOST_SHOWN, type Match } from '../src/lib/suggestions.ts';
 import { copyOfData, dataDir, indexOfRealm, readMap, square } from './helpers.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -136,4 +136,36 @@ test('approving one never undoes the other', () => {
   const redrawnThenWorded = approveBoth(border, words)!;
   assert.notDeepEqual(redrawnThenWorded.realm.geometry, readMap(dataDir, 100)[indexOfRealm(rome)].geometry);
   assert.equal(redrawnThenWorded.card.summary, 'First words.');
+});
+
+const described = (summary: string) => edit(rome, { summary });
+const listed = (...changes: Change[]) => changes.map((change, i) => ({ number: i + 1, change }));
+
+test('the most alike come first, and only three are shown', () => {
+  const mine = described('An empire around the Mediterranean sea.');
+  const others = listed(
+    border,
+    described('Something else entirely.'),
+    described('An empire around the Mediterranean.'),
+    { ...mine, source: 'Another book' },
+    edit('Han', { summary: 'Han.' }),
+  );
+  const order = rank(mine, others).map(({ number }) => number);
+  // the same change, then the closest wording, then the other wording, then the border
+  assert.deepEqual(order, [4, 3, 2, 1]);
+  assert.deepEqual(order.slice(0, MOST_SHOWN), [4, 3, 2]);
+});
+
+test('new realms are ranked by how much ground and name they share', () => {
+  const mine = add('Test Town');
+  const order = rank(mine, listed(add('Elsewhere', 20.8, 20), add('Test Town', 60, 20), add('Test Town', 20.2, 20), add('Testville', 20, 20))).map(({ number }) => number);
+  assert.deepEqual(order, [3, 4, 2, 1]);
+});
+
+test('likeness runs from nothing to everything', () => {
+  assert.equal(similarity(words, words), 1);
+  assert.equal(similarity(words, border), 0);
+  assert.equal(similarity(border, border), 1);
+  const close = similarity(described('one two three four'), described('one two three five'));
+  assert.ok(close > 0.5 && close < 1);
 });

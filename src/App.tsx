@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Editor from './components/Editor';
 import FilterDrawer from './components/FilterDrawer';
 import { isPending, noteFor, SentNotice, useSent } from './components/Pending';
+import type { Ranked } from './components/Matches';
+import { asFeature } from './components/SideBySide';
 import { RealmCard, YearCard } from './components/MapCards';
 import ReviewPanel, { GAINED, LOST, reviewTarget, useReview } from './components/Review';
 import SearchBar from './components/SearchBar';
@@ -10,6 +12,8 @@ import WorldMap, { type Focus } from './components/WorldMap';
 import { toGeometry, toPolygons, type Polygons } from './lib/change';
 import type { Session } from './lib/draft';
 import { loadDraft } from './lib/storage';
+import { sideBySide } from './lib/compare';
+import { changedAreas } from './lib/geometry';
 import { empires, formatYear, isPeople, matches, realmYears, useSnapshot, type Realm } from './lib/data';
 
 const reviewing = reviewTarget();
@@ -77,6 +81,29 @@ export default function App() {
       .filter((f) => f.properties.name === name)
       .sort((a, b) => (b.properties.area ?? 0) - (a.properties.area ?? 0))[0];
   };
+
+  /** Another suggestion being set beside the one in the editor */
+  const [compared, setCompared] = useState<Ranked>();
+  const against = useCallback(
+    (other: Ranked | undefined) =>
+      other && session && snapshot && other.change.year === session.year
+        ? sideBySide(snapshot.borders.features, other.change, shape, session.original && toPolygons(session.original.geometry))
+        : undefined,
+    [session, snapshot, shape],
+  );
+  const comparison = useMemo(() => against(compared), [against, compared]);
+
+  const compare = (other?: Ranked) => {
+    setCompared(other);
+    const found = against(other);
+    if (!found) return;
+    // go to where either border differs from the map, as that is what there is to judge
+    const { now, theirs } = found;
+    const moved = [theirs, shape].flatMap((border) => (now && border ? Object.values(changedAreas(now, border)) : []));
+    const areas = moved.some((area) => area.length) ? moved : [theirs, shape ?? []];
+    setFocus({ features: areas.filter((area) => area.length).map(asFeature), beside: true, maxZoom: 5 });
+  };
+  useEffect(() => setCompared(undefined), [session]);
 
   const { sent, add, discard, check } = useSent();
   /** The suggestion just submitted, which the notice over the map is about */
@@ -170,6 +197,7 @@ export default function App() {
               snapshot={reviewed ?? snapshot}
               version={item ? `${chosen} ${side}` : ''}
               highlights={showAfter ? highlights : undefined}
+              compare={comparison}
               year={reviewed?.year ?? shownYear}
               selected={selected}
               focus={focus}
@@ -214,6 +242,9 @@ export default function App() {
                 card={empires.get(session.original?.properties.name ?? '')}
                 shape={shape}
                 onMap={snapshot?.borders.features.map((f) => f.properties.name) ?? []}
+                compared={compared?.number}
+                shown={!!comparison}
+                onCompare={compare}
                 note={note}
                 onClose={() => setSession(undefined)}
                 onSent={(record) => {

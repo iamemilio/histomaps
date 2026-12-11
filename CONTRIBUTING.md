@@ -16,8 +16,10 @@ One suggestion changes one realm on one year's map. For anything else, use **Rep
 the menu.
 
 After pressing the green button, go back to the map. It shows the suggestion as waiting, and lists
-it under **Pending suggestions** in the menu on that device. If someone has already suggested
-something for the same realm, the edit panel links to it, so check it before sending yours.
+it under **Pending suggestions** in the menu on that device. If others have already suggested
+something for the same realm, the edit panel lists up to three, the closest to yours first. Press
+**Compare** to see theirs beside yours, on the map for a border. If one looks like yours, you are
+asked to confirm before it is sent.
 
 ## Reviewing suggestions
 

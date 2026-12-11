@@ -268,9 +268,14 @@ export function changedAreas(before: Polygons | undefined, after: Polygons): { a
   return before ? { added: without(after, before), removed: without(before, after) } : { added: after, removed: [] };
 }
 
+const size = (shape: Polygons) => shape.reduce((sum, polygon) => sum + area(polygon), 0);
+const common = (a: Polygons, b: Polygons) => size(polygonClipping.intersection(a, b) as Polygons);
+
 /** Whether two outlines cover mostly the same ground: over half of the smaller one. */
-export function sameGround(a: Polygons, b: Polygons) {
-  const size = (shape: Polygons) => shape.reduce((sum, polygon) => sum + area(polygon), 0);
-  const shared = polygonClipping.intersection(a, b) as Polygons;
-  return size(shared) > Math.min(size(a), size(b)) / 2;
+export const sameGround = (a: Polygons, b: Polygons) => common(a, b) > Math.min(size(a), size(b)) / 2;
+
+/** How much of the ground either covers is covered by both, from 0 to 1. */
+export function groundShared(a: Polygons, b: Polygons) {
+  const both = common(a, b);
+  return both / (size(a) + size(b) - both || 1);
 }

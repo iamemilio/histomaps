@@ -3,7 +3,8 @@ import { formatYear, issueLink, type Empire, type Polygons } from '../lib/change
 import { build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
 import { listSuggestions } from '../lib/github';
 import { draftKey, saveDraft } from '../lib/storage';
-import { explain, isSame, match, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
+import { isSame, rank, readSuggestions, MOST_SHOWN, type Listed, type Sent } from '../lib/suggestions';
+import Matches, { ConfirmSend, type Ranked } from './Matches';
 import { isLive, issueLinkTo, openGitHub } from './Pending';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -20,6 +21,11 @@ interface Props {
   session: Session;
   card?: Empire;
   shape?: Polygons;
+  /** The number of the suggestion being compared on the map */
+  compared?: number;
+  /** Whether its border is on the map */
+  shown: boolean;
+  onCompare: (other?: Ranked) => void;
   /** The names already on this map */
   onMap: string[];
   /** From the map: what happened to the last shape drawn or dragged */
@@ -29,7 +35,7 @@ interface Props {
   onSent: (record: Sent) => void;
 }
 
-export default function Editor({ session, card, shape, onMap, note, onClose, onSent }: Props) {
+export default function Editor({ session, card, shape, onMap, compared, shown, onCompare, note, onClose, onSent }: Props) {
   const [fields, setFields] = useState(() => session.draft?.fields ?? startingFields(session, card));
   const [link, setLink] = useState<Awaited<ReturnType<typeof issueLink>>>();
   const [others, setOthers] = useState<Listed[]>([]);
@@ -60,14 +66,17 @@ export default function Editor({ session, card, shape, onMap, note, onClose, onS
   const name = session.original ? session.original.properties.name : fields.name.trim();
   // turned down, or already on the map, is no longer in the way
   const current = others.filter(({ status, change }) => status === 'open' || (status === 'approved' && !isLive(change)));
-  const matches = current.flatMap((each) => {
-    const found = match(draft, each.change);
-    return found ? [{ ...each, found }] : [];
-  });
-  // worth stopping for, as against merely worth knowing
-  const urgent = matches.some(({ found }) => found.kind !== 'apart');
+  const matches: Ranked[] = rank(draft, current).slice(0, MOST_SHOWN);
+  // anything that is not plainly a different change is asked about before sending
+  const likely = matches.filter(({ found }) => found.kind !== 'apart');
   const taken = !session.original && !!draft.name && onMap.some((other) => other.toLowerCase() === draft.name.toLowerCase());
   const repeat = change && current.find((each) => isSame(each.change, change));
+  const [confirming, setConfirming] = useState(false);
+  // editing can push the one being compared out of the top few
+  const lost = compared !== undefined && !matches.some(({ number }) => number === compared);
+  useEffect(() => {
+    if (lost) onCompare(undefined);
+  }, [lost]);
 
   const submit = () => {
     const record = change && link && { data: link.data, url: link.url, paste: link.paste, name: change.name, year: change.year, draft: draftKey(session) };
@@ -77,6 +86,17 @@ export default function Editor({ session, card, shape, onMap, note, onClose, onS
     // closed a moment later: the browser will not follow a link that is already gone
     setTimeout(() => onSent(record));
   };
+
+  const sendLink = (label: string) => (
+    <a className="btn btn-primary btn-sm" href={link!.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+      // copying comes first: it is refused once the new window has the focus
+      submit();
+      openGitHub(event);
+    }}>
+      {label}
+    </a>
+  );
+  const ready = !!link && !missing && !repeat;
 
   return (
     <aside aria-label="Suggest a change" className="card bg-base-100 absolute inset-x-2 bottom-2 z-[1002] max-h-[55%] shadow-xl sm:inset-x-auto sm:top-3 sm:right-3 sm:bottom-3 sm:max-h-none sm:w-80">
@@ -90,19 +110,7 @@ export default function Editor({ session, card, shape, onMap, note, onClose, onS
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-sm">
-        {matches.length > 0 && (
-          <div role="status" className={`rounded-box flex flex-col gap-1 p-2 text-xs ${urgent ? 'bg-warning text-warning-content' : 'bg-base-200'}`}>
-            <p className="font-semibold">Already suggested for {name || 'this area'}:</p>
-            {matches.slice(0, 5).map(({ number, status, found }) => (
-              <p key={number}>
-                <a className="link font-semibold" href={status === 'open' ? `?review=${number}` : issueLinkTo(number)} target="_blank" rel="noopener noreferrer">
-                  #{number}
-                </a>{' '}
-                {explain(found, status === 'approved')}
-              </p>
-            ))}
-          </div>
-        )}
+        <Matches name={name} matches={matches} mine={draft} compared={compared} shown={shown} onCompare={onCompare} />
         {taken && (
           <p role="status" className="bg-warning text-warning-content rounded-box p-2 text-xs">
             {draft.name} is already on this map. If it is the same realm, cancel and edit that one.
@@ -175,18 +183,21 @@ export default function Editor({ session, card, shape, onMap, note, onClose, onS
           <a className="btn btn-sm" href={issueLinkTo(repeat.number)} target="_blank" rel="noopener noreferrer">
             Already sent: see #{repeat.number}
           </a>
-        ) : link && !missing ? (
-          <a className="btn btn-primary btn-sm" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
-            // copying comes first: it is refused once the new window has the focus
-            submit();
-            openGitHub(event);
-          }}>
-            Submit
-          </a>
+        ) : ready ? (
+          likely.length || taken ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
+              Submit
+            </button>
+          ) : (
+            sendLink('Submit')
+          )
         ) : (
           <button className="btn btn-primary btn-sm" onClick={() => setAsked(true)}>
             Submit
           </button>
+        )}
+        {confirming && ready && (
+          <ConfirmSend likely={likely} taken={taken ? draft.name : undefined} onCompare={onCompare} onClose={() => setConfirming(false)} send={sendLink('Yes, send mine')} />
         )}
         {asked && missing && (
           <p className="text-xs" role="alert">

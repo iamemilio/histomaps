@@ -4,7 +4,9 @@ import { GeoJSON, MapContainer, Pane, Polyline, useMap, useMapEvents, ZoomContro
 import ContextMenu, { type Click } from './ContextMenu';
 import EditLayer from './EditLayer';
 import Labels from './Labels';
+import SideBySideLayers from './SideBySide';
 import { toGeometry, type Polygons } from '../lib/change';
+import type { SideBySide } from '../lib/compare';
 import { colorFor, empires, formatYear, isOutOfDate, type Realm, type Snapshot } from '../lib/data';
 
 /** Shapes to fly to. A new object each time, so picking the same realm again works. */
@@ -31,6 +33,8 @@ interface Props {
   version?: string;
   /** Land gained and lost by the suggestion under review, drawn over the map */
   highlights?: { shape: Polygons; color: string }[];
+  /** Another suggestion's border, while it is compared with the one being edited */
+  compare?: SideBySide;
   onSelect: (name: string, realm: Realm) => void;
   onSelectDetail: (name: string) => void;
   /** Absent when suggestions cannot be started, such as while reviewing one */
@@ -88,7 +92,7 @@ function addTooltip(layer: L.Layer, name: string) {
   layer.bindTooltip(text, { sticky: true });
 }
 
-export default function WorldMap({ snapshot, year, selected, focus, showDetail, showNames, isMuted, editing, version = '', highlights, onSelect, onSelectDetail, onSuggest }: Props) {
+export default function WorldMap({ snapshot, year, selected, focus, showDetail, showNames, isMuted, editing, version = '', highlights, compare, onSelect, onSelectDetail, onSuggest }: Props) {
   const [click, setClick] = useState<Click>();
   const closeMenu = useCallback(() => setClick(undefined), []);
   const menus = !!onSuggest && !editing;
@@ -198,6 +202,9 @@ export default function WorldMap({ snapshot, year, selected, focus, showDetail, 
               pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.6, dashArray: '5 3' }}
             />
           ))}
+        </Pane>
+        <Pane name="compare" style={{ zIndex: 460 }}>
+          {compare && <SideBySideLayers {...compare} />}
         </Pane>
         {labelled && <Labels features={labelled} selected={selected} />}
         <FocusOn focus={focus} />
