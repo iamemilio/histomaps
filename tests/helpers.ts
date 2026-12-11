@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diffShape, fingerprint, toPolygons, type Change, type Polygons, type Realm } from '../src/lib/change.ts';
 
-export const dataDir = fileURLToPath(new URL('../data/', import.meta.url));
+/** A frozen copy, so publishing a change to data/ cannot break the tests. */
+export const dataDir = fileURLToPath(new URL('./fixtures/data/', import.meta.url));
 
 export const readMap = (folder: string, year: number): Realm[] =>
   JSON.parse(readFileSync(join(folder, 'borders', `${year}.geojson`), 'utf8')).features;
@@ -23,6 +24,8 @@ export function tempFolder() {
 export function copyOfData() {
   const folder = tempFolder();
   cpSync(dataDir, folder, { recursive: true });
+  // git does not keep empty folders, and the validator expects this one
+  mkdirSync(join(folder, 'overlays'), { recursive: true });
   return folder;
 }
 

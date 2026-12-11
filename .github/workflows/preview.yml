@@ -1,0 +1,25 @@
+name: Preview link on pull requests
+
+# Posts a link that shows a pull request's data changes on the map. It runs with
+# permission to comment even for pull requests from forks, so it must never check
+# out or run anything from the pull request.
+on:
+  pull_request_target:
+    types: [opened]
+    paths: ['data/**']
+
+permissions: {}
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - run: gh pr comment "$NUMBER" --repo "$REPO" --body "**Reviewers:** [review this change](https://${OWNER}.github.io/${NAME}/?pr=${NUMBER}) to see it before and after."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}
+          NUMBER: ${{ github.event.pull_request.number }}

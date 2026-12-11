@@ -184,13 +184,20 @@ export function openWater(shape: Polygons, land: Piece[]): Polygons {
   return water.filter((piece) => area(piece) >= SMALL_WATER);
 }
 
+/** Whether the ring turns straight back at p, give or take the rounding, so the tip encloses nothing. */
+function turnsBack([ax, ay]: Point, [px, py]: Point, [bx, by]: Point) {
+  const [ux, uy, vx, vy] = [ax - px, ay - py, bx - px, by - py];
+  const longest = Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy));
+  return ux * vx + uy * vy > 0 && Math.abs(ux * vy - uy * vx) < 0.01 * longest;
+}
+
 /** Takes out hairlines, where a ring runs out to a point and straight back. */
 function despike(points: Point[]): Point[] {
   const open = points.slice(0, -1);
   for (let i = 0; open.length > 2 && i < open.length; i++) {
     const before = open[(i + open.length - 1) % open.length];
     const after = open[(i + 1) % open.length];
-    if (same(before, after) || same(before, open[i])) {
+    if (same(before, after) || same(before, open[i]) || turnsBack(before, open[i], after)) {
       open.splice(i, 1);
       i = Math.max(-1, i - 2);
     }
@@ -247,4 +254,16 @@ export function trimToLand(shape: Polygons, land: Piece[]): Polygons | undefined
   if (!left.length) return undefined;
   const [first, ...rest] = left;
   return shape.length === 1 ? [first.map((points, r) => (shape[0][r] ? align(points, shape[0][r]) : points)), ...rest] : left;
+}
+
+/** Below this, in square degrees, a difference is only rounding */
+const NOTHING = 0.0001;
+
+/** The land a reshaped border gained and lost, for showing a reviewer. */
+export function changedAreas(before: Polygons | undefined, after: Polygons): { added: Polygons; removed: Polygons } {
+  const without = (shape: Polygons, other: Polygons) => {
+    if (!shape.length || !other.length) return shape;
+    return (polygonClipping.difference(shape, other) as Polygons).filter((piece) => area(piece) > NOTHING);
+  };
+  return before ? { added: without(after, before), removed: without(before, after) } : { added: after, removed: [] };
 }
