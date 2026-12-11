@@ -216,6 +216,20 @@ test('a different change to the same realm is kept, and the maintainer told of t
   assert.deepEqual(closed, []);
 });
 
+test('a change that can be approved alongside is not listed to maintainers', async () => {
+  const { tools, comments } = setup({ listed: [await earlier(3, editOf(rome, { partOf: 'Persia', was: { partOf: '' } }))] });
+  await greet(await issue(editOf(rome, { summary: 'Rome.', was: { summary: '' } })), tools);
+  assert.doesNotMatch(comments[0], /also waiting|#3/);
+});
+
+test('maintainers are told of three, and how many more there are', async () => {
+  const listed = await Promise.all([1, 2, 3, 4, 5].map((n) => earlier(n, editOf(rome, { summary: `Words ${n}.` }))));
+  const { tools, comments } = setup({ listed });
+  await greet(await issue(change()), tools);
+  assert.equal(comments[0].match(/^- #\d/gm)!.length, 3);
+  assert.match(comments[0], /- and 2 more under Issues/);
+});
+
 test('turned down and later suggestions are not held against a new one', async () => {
   const { tools, comments, closed } = setup({ listed: [await earlier(3, change(), 'CLOSED'), await earlier(9, change())] });
   await greet(await issue(change()), tools);

@@ -95,17 +95,15 @@ interface Props {
 
 export default function Matches({ name, matches, mine, compared, shown, onCompare }: Props) {
   if (!matches.length) return null;
-  // worth stopping for, as against merely worth knowing
-  const urgent = matches.some(({ found }) => found.kind !== 'apart');
   return (
-    <div role="status" className={`rounded-box flex flex-col gap-2 p-2 text-xs ${urgent ? 'bg-warning text-warning-content' : 'bg-base-200'}`}>
+    <div role="status" className="bg-warning text-warning-content rounded-box flex flex-col gap-2 p-2 text-xs">
       <p className="font-semibold">Already suggested for {name || 'this area'}:</p>
       {matches.map((each) => {
         const open = compared === each.number;
         return (
           <div key={each.number} className="flex flex-col gap-1">
             <p>
-              <IssueLink number={each.number} /> {explain(each.found, each.status === 'approved')}
+              <IssueLink number={each.number} /> {explain(each.found, each.status)}
             </p>
             <button type="button" className="btn btn-xs self-start" aria-expanded={open} onClick={() => onCompare(open ? undefined : each)}>
               {open ? 'Hide' : 'Compare'}
@@ -119,7 +117,7 @@ export default function Matches({ name, matches, mine, compared, shown, onCompar
 }
 
 interface ConfirmProps {
-  likely: Ranked[];
+  matches: Ranked[];
   /** The name, if a realm called that is already on the map */
   taken?: string;
   onCompare: (other: Ranked) => void;
@@ -128,18 +126,18 @@ interface ConfirmProps {
   send: ReactNode;
 }
 
-/** Asked before sending something that looks like it has been sent already. */
-export function ConfirmSend({ likely, taken, onCompare, onClose, send }: ConfirmProps) {
+/** Asked before sending something that looks like it has been suggested already. */
+export function ConfirmSend({ matches, taken, onCompare, onClose, send }: ConfirmProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
   return (
     <dialog ref={dialog} className="modal modal-bottom sm:modal-middle" aria-label="Is yours different?" onClose={onClose}>
       <div className="modal-box flex flex-col gap-3 text-sm">
         <h3 className="text-lg font-bold">Is yours different?</h3>
-        {likely.map((each) => (
+        {matches.map((each) => (
           <div key={each.number} className="bg-base-200 rounded-box flex items-center gap-2 p-2">
             <p className="flex-1">
-              <IssueLink number={each.number} /> {explain(each.found, each.status === 'approved')}
+              <IssueLink number={each.number} /> {explain(each.found, each.status)}
             </p>
             <button
               type="button"

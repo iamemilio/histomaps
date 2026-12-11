@@ -23,9 +23,26 @@ interface Answer {
   state: string;
   labels?: { name: string }[];
   pull_request?: unknown;
+  state_reason?: string | null;
+  user?: { login: string } | null;
+  closed_by?: { login: string } | null;
+  author_association?: string;
 }
 
-const asIssue = ({ number, body, state, labels }: Answer): Issue => ({ number, body: body ?? '', status: statusOf(state, labels) });
+/**
+ * Whether a closed suggestion was turned down. Not so for a repeat the bot closed,
+ * or one its sender took back.
+ */
+function turnedDown({ closed_by, user, author_association, state_reason }: Answer) {
+  if (closed_by?.login === 'github-actions[bot]' || state_reason === 'duplicate') return false;
+  // only someone who helps run the map can close another person's issue
+  return closed_by?.login !== user?.login || ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(author_association ?? '');
+}
+
+function asIssue(answer: Answer): Issue {
+  const status = statusOf(answer.state, answer.labels);
+  return { number: answer.number, body: answer.body ?? '', status, ...(status === 'closed' && { rejected: turnedDown(answer) }) };
+}
 
 export async function readIssue(number: number): Promise<Issue> {
   return asIssue(await (await get(`${API}/repos/${REPO}/issues/${number}`, 'There is no suggestion with that number.')).json());

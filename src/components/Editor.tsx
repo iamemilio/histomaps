@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatYear, issueLink, type Empire, type Polygons } from '../lib/change';
-import { build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
+import { borderChange, build, startingFields, type Fields, type Session, type Years } from '../lib/draft';
 import { listSuggestions } from '../lib/github';
 import { draftKey, saveDraft } from '../lib/storage';
-import { isSame, rank, readSuggestions, MOST_SHOWN, type Listed, type Sent } from '../lib/suggestions';
+import { isSame, isWaiting, likelyRepeats, readSuggestions, type Listed, type Sent } from '../lib/suggestions';
 import Matches, { ConfirmSend, type Ranked } from './Matches';
 import { isLive, issueLinkTo, openGitHub } from './Pending';
 
@@ -41,7 +41,9 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
   const [others, setOthers] = useState<Listed[]>([]);
   /** Submit was pressed too early, so say what is still needed */
   const [asked, setAsked] = useState(false);
-  const { draft, change, missing } = build(session, card, fields, shape);
+  // worked out when the border moves, not at every key press
+  const border = useMemo(() => borderChange(session, shape), [session, shape]);
+  const { draft, change, missing } = build(session, card, fields, shape, border);
   const packed = change && JSON.stringify(change);
   const set = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
   const setRow = (i: number, next: Partial<Years>) => set({ years: fields.years.map((row, j) => (j === i ? { ...row, ...next } : row)) });
@@ -64,13 +66,10 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
   }, []);
 
   const name = session.original ? session.original.properties.name : fields.name.trim();
-  // turned down, or already on the map, is no longer in the way
-  const current = others.filter(({ status, change }) => status === 'open' || (status === 'approved' && !isLive(change)));
-  const matches: Ranked[] = rank(draft, current).slice(0, MOST_SHOWN);
-  // anything that is not plainly a different change is asked about before sending
-  const likely = matches.filter(({ found }) => found.kind !== 'apart');
+  const matches: Ranked[] = likelyRepeats(draft, others, isLive);
   const taken = !session.original && !!draft.name && onMap.some((other) => other.toLowerCase() === draft.name.toLowerCase());
-  const repeat = change && current.find((each) => isSame(each.change, change));
+  // one turned down can be sent again, say with a better source
+  const repeat = change && others.find((each) => isWaiting(each, isLive) && isSame(each.change, change));
   const [confirming, setConfirming] = useState(false);
   // editing can push the one being compared out of the top few
   const lost = compared !== undefined && !matches.some(({ number }) => number === compared);
@@ -184,7 +183,7 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
             Already sent: see #{repeat.number}
           </a>
         ) : ready ? (
-          likely.length || taken ? (
+          matches.length || taken ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
               Submit
             </button>
@@ -197,7 +196,7 @@ export default function Editor({ session, card, shape, onMap, compared, shown, o
           </button>
         )}
         {confirming && ready && (
-          <ConfirmSend likely={likely} taken={taken ? draft.name : undefined} onCompare={onCompare} onClose={() => setConfirming(false)} send={sendLink('Yes, send mine')} />
+          <ConfirmSend matches={matches} taken={taken ? draft.name : undefined} onCompare={onCompare} onClose={() => setConfirming(false)} send={sendLink('Yes, send mine')} />
         )}
         {asked && missing && (
           <p className="text-xs" role="alert">

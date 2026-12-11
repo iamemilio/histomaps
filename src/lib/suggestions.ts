@@ -13,6 +13,8 @@ export interface Issue {
   number: number;
   body: string;
   status: Status;
+  /** Closed by someone who helps run the map, without approving it */
+  rejected?: boolean;
 }
 
 export interface Listed extends Issue {
@@ -84,8 +86,6 @@ export interface Match {
   kind: 'same' | 'clash' | 'copy' | 'apart';
   /** What the two both change */
   both: Field[];
-  theirs: Field[];
-  mine: Field[];
 }
 
 /** How another suggestion bears on this one, or nothing if it does not. */
@@ -101,7 +101,7 @@ export function match(mine: Change, other: Change): Match | undefined {
     // once a realm is renamed, an edit made under its old name no longer fits
     const renamed = theirs.includes('name') || ours.includes('name');
     const kind = kindOf(both, ours.length === theirs.length && both.length === ours.length);
-    return { kind: renamed && kind === 'apart' ? 'clash' : kind, both, theirs, mine: ours };
+    return { kind: renamed && kind === 'apart' ? 'clash' : kind, both };
   }
 
   // an edit that keeps its realm's name is not another copy of it, only a new or renamed realm is
@@ -109,30 +109,35 @@ export function match(mine: Change, other: Change): Match | undefined {
   if (sameYear && (!mine.target || !other.target) && fresh(mine) && fresh(other)) {
     const drawn = (change: Change) => (change.shape && 'polygons' in change.shape ? change.shape.polygons : undefined);
     const [a, b] = [drawn(mine), drawn(other)];
-    if (named || (!mine.target && !other.target && a && b && sameGround(a, b))) return { kind: 'copy', both: [], theirs, mine: ours };
+    if (named || (!mine.target && !other.target && a && b && sameGround(a, b))) return { kind: 'copy', both: [] };
   }
 
   // another map, or another outline of the same name: only the card is shared
   const onCard = theirs.filter((field) => ON_CARD.includes(field));
   if (!named || !onCard.length) return undefined;
   const both = onCard.filter((field) => ours.includes(field));
-  return { kind: kindOf(both, both.length === ours.length), both, theirs: onCard, mine: ours };
+  return { kind: kindOf(both, both.length === ours.length), both };
 }
 
 const words: Record<Field, string> = { border: 'the border', name: 'the name', 'ruled by': 'who ruled it', description: 'the description', years: 'the years' };
 const list = (fields: Field[]) => fields.map((field) => words[field]).join(' and ');
 
-/** What to say about a match. `approved` means the other one is waiting only to go live. */
-export function explain({ kind, both, theirs, mine }: Match, approved = false) {
+/** Whether it looks like the same suggestion again: the same change, realm, or part of a realm. */
+export const looksRepeated = ({ kind, both }: Match) => kind === 'same' || kind === 'copy' || both.length > 0;
+
+/**
+ * What to say about a match that cannot be approved alongside this one. `status`
+ * is the other's: `approved` is waiting only to go live, `closed` was turned down.
+ */
+export function explain({ kind, both }: Match, status: Status = 'open') {
   const said =
     kind === 'same' ? 'makes the same change'
     : kind === 'copy' ? 'looks like the same realm'
-    : kind === 'clash' ? (both.length ? `also changes ${list(both)}` : 'renames the realm')
-    : theirs.length ? `changes ${list(theirs)}`
-    : 'is about this realm too';
-  if (approved) return `${said} and is approved. ${kind === 'clash' ? 'Send yours after Sunday, when it is on the map.' : 'It goes live Sunday.'}`;
-  if (kind === 'clash') return `${said}. Only one of the two can be approved.`;
-  return `${said}.${kind === 'apart' && theirs.length && mine.length ? ' Both can be approved.' : ''}`;
+    : both.length ? `also changes ${list(both)}`
+    : 'renames the realm';
+  if (status === 'closed') return `${said} and was turned down. Yours may not be accepted.`;
+  if (status === 'approved') return `${said} and is approved. ${kind === 'clash' ? 'Send yours after Sunday, when it is on the map.' : 'It goes live Sunday.'}`;
+  return kind === 'clash' ? `${said}. Only one of the two can be approved.` : `${said}.`;
 }
 
 /** How much two sets have in common, from 0 to 1. */
@@ -191,14 +196,32 @@ export const MOST_SHOWN = 3;
 
 const WEIGHT: Record<Match['kind'], number> = { same: 3, copy: 2, clash: 1, apart: 0 };
 
-/** The others that bear on this one, the most relevant first. */
+/** The others that cannot be approved alongside this one, the most relevant first. */
 export function rank<T extends { number: number; change: Change }>(mine: Change, others: T[]) {
   return others
     .flatMap((each) => {
       const found = match(mine, each.change);
-      return found ? [{ ...each, found, likeness: similarity(mine, each.change) }] : [];
+      return found && found.kind !== 'apart' ? [{ ...each, found, likeness: similarity(mine, each.change) }] : [];
     })
     .sort((a, b) => WEIGHT[b.found.kind] - WEIGHT[a.found.kind] || b.likeness - a.likeness || a.number - b.number);
+}
+
+/**
+ * Whether a suggestion is still waiting, for review or to go live. `live` says
+ * whether an approved one is on the map already.
+ */
+export const isWaiting = ({ status, change }: Listed, live: (change: Change) => boolean) =>
+  status === 'open' || (status === 'approved' && !live(change));
+
+/**
+ * The suggestions a new one may be repeating, to show before it is sent: those
+ * still waiting, and those turned down.
+ */
+export function likelyRepeats(mine: Change, others: Listed[], live: (change: Change) => boolean) {
+  const counted = others.filter((each) => isWaiting(each, live) || (each.status === 'closed' && each.rejected));
+  return rank(mine, counted)
+    .filter(({ found }) => looksRepeated(found))
+    .slice(0, MOST_SHOWN);
 }
 
 /** The line a published suggestion leaves among its realm's sources. */

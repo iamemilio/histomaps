@@ -269,6 +269,21 @@ export function changedAreas(before: Polygons | undefined, after: Polygons): { a
 }
 
 const size = (shape: Polygons) => shape.reduce((sum, polygon) => sum + area(polygon), 0);
+const around = (points: Point[]) => points.slice(1).reduce((sum, point, i) => sum + distance(points[i], point), 0);
+
+/** Whether two outlines draw the same border, to the precision the map is kept in. */
+export function sameOutline(a: Polygons, b: Polygons) {
+  // quick for any real change: working out the difference takes a while on a large realm
+  if (Math.abs(size(a) - size(b)) > 0.5) return false;
+  try {
+    const { added, removed } = changedAreas(a, b);
+    // a sliver left by rounding a point is thinner than the map can show
+    return [...added, ...removed].every((piece) => (2 * area(piece)) / around(piece[0]) < 0.01);
+  } catch {
+    // the clipping library can give up on awkward outlines
+    return false;
+  }
+}
 const common = (a: Polygons, b: Polygons) => size(polygonClipping.intersection(a, b) as Polygons);
 
 /** Whether two outlines cover mostly the same ground: over half of the smaller one. */

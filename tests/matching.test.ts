@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { applySuggestion } from '../scripts/apply-suggestion.ts';
 import { STALE, toPolygons, type Change, type Empire } from '../src/lib/change.ts';
 import { startingFields, build, type Fields, type Session } from '../src/lib/draft.ts';
-import { explain, match, rank, similarity, MOST_SHOWN, type Match } from '../src/lib/suggestions.ts';
+import { explain, likelyRepeats, looksRepeated, match, rank, similarity, MOST_SHOWN, type Listed, type Match } from '../src/lib/suggestions.ts';
 import { copyOfData, dataDir, indexOfRealm, readMap, square } from './helpers.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -30,11 +30,11 @@ function edit(realm: string, change: Partial<Fields>, after?: (before: ReturnTyp
   return made.change!;
 }
 
-/** A border with one point nudged inland. */
+/** A border with a corner cut off. The second point repeats the first, so it goes too. */
 const redrawn = (shape: ReturnType<typeof toPolygons>) => {
   const next = structuredClone(shape);
   const ring = next[0][0];
-  ring.splice(1, 1);
+  ring.splice(1, 2);
   return next;
 };
 
@@ -84,21 +84,45 @@ test('the same words on another map are flagged, because every map shares the ca
   assert.equal(match({ ...words, year: 200 }, border), undefined);
 });
 
-test('before anything is changed, the editor still lists what others are changing', () => {
+const shown = (mine: Change, waiting: Change) => likelyRepeats(mine, [{ number: 1, body: '', status: 'open', change: waiting }], () => false).length === 1;
+
+/** What the editor shows its user: a repeat, but not a plainly different change. */
+const repeated = new Set(['two descriptions', 'two borders']);
+for (const [label, waiting, mine, expected] of cases) {
+  const expectedShown = expected === 'same' || expected === 'copy' || repeated.has(label);
+  test(`${label}: ${expectedShown ? 'shown' : 'not shown'} before sending`, () => {
+    assert.equal(shown(mine, waiting), expectedShown);
+    const found = match(mine, waiting);
+    if (found) assert.equal(looksRepeated(found), expectedShown);
+  });
+}
+
+test('nothing is listed before anything is changed', () => {
   const index = indexOfRealm(rome);
   const session: Session = { year: 100, original: readMap(dataDir, 100)[index], index };
   const { draft } = build(session, cards.get(rome), startingFields(session, cards.get(rome)), toPolygons(session.original!.geometry));
-  assert.equal(explain(match(draft, words)!), 'changes the description.');
-  assert.match(explain(match(draft, renamed)!), /renames the realm/);
+  for (const waiting of [words, ruler, border, renamed, years]) assert.ok(!shown(draft, waiting));
+});
+
+test('only suggestions still waiting or turned down are listed', () => {
+  const second = edit(rome, { summary: 'Second words.' });
+  const as = (number: number, status: Listed['status'], extra: Partial<Listed> = {}): Listed => ({ number, body: '', status, change: words, ...extra });
+  const others = [as(1, 'open'), as(2, 'approved'), as(3, 'closed', { rejected: true }), as(4, 'closed', { rejected: false }), as(5, 'closed')];
+  const listed = (live: boolean) => likelyRepeats(second, others, () => live).map(({ number }) => number);
+  assert.deepEqual(listed(false), [1, 2, 3]);
+  // an approved one that has reached the map is old news
+  assert.deepEqual(listed(true), [1, 3]);
 });
 
 test('what people are told', () => {
-  assert.equal(explain(match(ruler, words)!), 'changes the description. Both can be approved.');
-  assert.equal(explain(match(edit(rome, { summary: 'Second.' }), words)!), 'also changes the description. Only one of the two can be approved.');
+  const second = edit(rome, { summary: 'Second.' });
+  assert.equal(explain(match(second, words)!), 'also changes the description. Only one of the two can be approved.');
   assert.equal(explain(match({ ...words }, words)!), 'makes the same change.');
   assert.equal(explain(match(add('Testtown'), add('Test Town'))!), 'looks like the same realm.');
-  assert.equal(explain(match(edit(rome, { summary: 'Second.' }), words)!, true), 'also changes the description and is approved. Send yours after Sunday, when it is on the map.');
-  assert.equal(explain(match(ruler, words)!, true), 'changes the description and is approved. It goes live Sunday.');
+  assert.equal(explain(match(second, words)!, 'approved'), 'also changes the description and is approved. Send yours after Sunday, when it is on the map.');
+  assert.equal(explain(match(second, words)!, 'closed'), 'also changes the description and was turned down. Yours may not be accepted.');
+  assert.equal(explain(match({ ...words }, words)!, 'closed'), 'makes the same change and was turned down. Yours may not be accepted.');
+  assert.match(explain(match(words, renamed)!), /^renames the realm\./);
 });
 
 /** Publishes one then the other, as approving both would. */
@@ -151,9 +175,10 @@ test('the most alike come first, and only three are shown', () => {
     edit('Han', { summary: 'Han.' }),
   );
   const order = rank(mine, others).map(({ number }) => number);
-  // the same change, then the closest wording, then the other wording, then the border
-  assert.deepEqual(order, [4, 3, 2, 1]);
-  assert.deepEqual(order.slice(0, MOST_SHOWN), [4, 3, 2]);
+  // the same change, then the closest wording, then the other wording; the border is no repeat
+  assert.deepEqual(order, [4, 3, 2]);
+  const alike = listed(...Array.from({ length: 5 }, () => mine)).map((each) => ({ ...each, body: '', status: 'open' as const }));
+  assert.equal(likelyRepeats(mine, alike, () => false).length, MOST_SHOWN);
 });
 
 test('new realms are ranked by how much ground and name they share', () => {
