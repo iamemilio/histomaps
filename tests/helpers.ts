@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,8 @@ export function tempFolder() {
 export function copyOfData() {
   const folder = tempFolder();
   cpSync(dataDir, folder, { recursive: true });
+  // git does not keep empty folders, and the validator expects this one
+  mkdirSync(join(folder, 'overlays'), { recursive: true });
   return folder;
 }
 
