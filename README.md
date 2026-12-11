@@ -1,47 +1,55 @@
 # Histomaps
 
-A historical atlas: a world map and a timeline showing empires and their borders.
-Built with Vite, TypeScript, React, Leaflet, Tailwind and daisyUI. No server and no database.
+A historical atlas. Pick a year on the timeline and see the empires, kingdoms and peoples of that
+time on a world map.
 
-## Run it
+**[Open the map](https://iamemilio.github.io/histomaps/)**
 
-You need [Node.js](https://nodejs.org) 24.
+## Explore
 
-    npm install
-    npm run dev
+- Drag the timeline, or press play, to move through history.
+- Search for any empire, kingdom or people, and the map jumps to where it was.
+- Select a realm to read about it and see where its information comes from.
+- Use the menu (top left) to show or hide names, peoples and extra detail.
 
-Then open the address it prints. (Opening `index.html` by double-clicking will not work.)
+## Fix or add something
 
-| Command | Does |
-|---|---|
-| `npm run dev` | Local server that reloads as you edit |
-| `npm run validate` | Checks everything in `data/` |
-| `npm test` | Unit tests for edits, data writing and the approval job |
-| `npm run build` | Type-checks and builds the site into `dist/` |
+Anyone can suggest a change. You do not need to know how to code, and you do not need to wait for
+anyone.
 
-## Where things live
+1. **Right-click** a realm (press and hold on a phone) and choose **Suggest an edit**. To add one
+   that is missing, right-click empty land and choose **Add a missing realm**.
+2. Drag the border to reshape it, or change the name, description or years.
+3. Say where your information comes from. A book and page, or a link, is enough.
+4. Press **Submit**. A GitHub page opens with everything filled in. Sign in if asked (a free
+   account is all you need) and press the green button.
 
-    data/borders/<year>.geojson   one map snapshot per year (negative is BCE)
-    data/overlays/<year>.geojson  optional extra detail for a snapshot
-    data/empires/<name>.json      facts about one empire
-    src/lib/data.ts               loads the data
-    src/components/               map, timeline, search, filters
-    .github/workflows/            checks and publishing
+The map then shows your suggestion as waiting, and lists it under **Pending suggestions** in the menu.
 
-## Working on it with an AI agent
+If someone has already suggested something similar, the map shows it and lets you compare it with
+yours before you send.
 
-Start with [AGENTS.md](AGENTS.md).
+### What happens next
 
-## Publish
+A volunteer checks your source and either accepts the change or turns it down. Accepted changes go
+onto the live map in the weekly update, which is on Sundays. Your suggestion's page on GitHub shows
+the answer.
 
-Publish a release with a tag that starts with `v`, such as `v1.0.0`. The site then updates at
-<https://iamemilio.github.io/histomaps/>. Pre-releases do not publish.
+### Tips for a suggestion that is accepted
 
-Approved map suggestions collect on `main` and are released once a week (see
-[CONTRIBUTING.md](CONTRIBUTING.md#the-weekly-release)).
+- Give a source. Borders and dates are often disputed.
+- Change one realm, in one year, at a time.
+- Keep descriptions to a sentence or two, in your own words.
 
-## Licence
+Something broken or missing that is not a map edit? Use **Report an issue** in the menu.
 
-This project is licensed under **GPL-3.0** (see `LICENSE`). The border data in `data/borders/` and
-`data/overlays/` is adapted and simplified from
-[Historical Basemaps](https://github.com/aourednik/historical-basemaps) by A. Ourednik, also GPL-3.0.
+## Help run it
+
+Volunteers who review suggestions, and people who work on the code, should start with
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits and licence
+
+Histomaps is licensed under **GPL-3.0** (see `LICENSE`). The border data is adapted and simplified
+from [Historical Basemaps](https://github.com/aourednik/historical-basemaps) by A. Ourednik, also
+GPL-3.0. By sending a suggestion you agree to share it under the same licence.
