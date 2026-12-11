@@ -7,7 +7,8 @@ suggestion travels are in [CONTRIBUTING.md](CONTRIBUTING.md). These are the rule
 
 - Use free GitHub features only: Pages, Actions, Issues.
 - Add no server, database, account system or paid service.
-- Add no dependency without asking. Twenty lines of code beat a package.
+- Use lightweight, well-kept packages that solve a big problem, as `polyclip-ts` does for clipping
+  shapes. Write small things yourself. Name each new package, and why, in the pull request.
 - Add no config file, build step, workflow or abstraction without a reason a maintainer accepts.
 - Reject bad input. Do not accommodate it. A badly formed suggestion is closed and sent again. A
   change too big for the link is refused. No fallbacks and no special cases.
